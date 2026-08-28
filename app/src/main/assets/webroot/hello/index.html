@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Hello Plant</title>
+  <style>
+    :root { color-scheme: dark; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      padding:
+        calc(env(safe-area-inset-top) + 24px)
+        calc(env(safe-area-inset-right) + 24px)
+        calc(env(safe-area-inset-bottom) + 24px)
+        calc(env(safe-area-inset-left) + 24px);
+      text-align: center;
+      font: 16px/1.5 -apple-system, Roboto, system-ui, sans-serif;
+      background: #101410;
+      color: #e8efe8;
+    }
+    h1 { margin: 0; font-size: 26px; }
+    .card {
+      background: #191f19;
+      border: 1px solid #263026;
+      border-radius: 12px;
+      padding: 14px 16px;
+      font-size: 13px;
+      line-height: 1.7;
+      color: #9fb09f;
+      max-width: 360px;
+      word-break: break-all;
+    }
+    .ok { color: #4caf50; }
+    .bad { color: #e0645b; }
+    button {
+      appearance: none;
+      border: 0;
+      border-radius: 10px;
+      padding: 12px 22px;
+      font-size: 15px;
+      font-weight: 600;
+      background: #4caf50;
+      color: #06210b;
+    }
+    button:active { transform: scale(.97); }
+  </style>
+</head>
+<body>
+  <h1>🌱 Hello from a Plant</h1>
+  <div class="card" id="info">checking runtime…</div>
+  <button onclick="window.close()">Close · window.close()</button>
+
+  <script>
+    const el = document.getElementById("info");
+    (async () => {
+      const lines = [];
+      lines.push("origin: " + location.origin);
+      lines.push(
+        "secure context: <b class='" +
+          (isSecureContext ? "ok" : "bad") +
+          "'>" + isSecureContext + "</b>"
+      );
+      try {
+        const buf = await crypto.subtle.digest(
+          "SHA-256",
+          new TextEncoder().encode("soil")
+        );
+        const hex = [...new Uint8Array(buf)]
+          .map((b) => b.toString(16).padStart(2, "0"))
+          .join("");
+        lines.push("crypto.subtle: <span class='ok'>" + hex.slice(0, 16) + "…</span>");
+      } catch (e) {
+        lines.push("crypto.subtle: <span class='bad'>" + e + "</span>");
+      }
+      lines.push(
+        "serviceWorker API: " +
+          ("serviceWorker" in navigator
+            ? "<span class='ok'>present</span>"
+            : "<span class='bad'>absent</span>")
+      );
+      lines.push(
+        "window.Soil: " +
+          (window.Soil
+            ? "<span class='ok'>v" + window.Soil.version() + "</span>"
+            : "<span class='bad'>missing</span>")
+      );
+      el.innerHTML = lines.join("<br>");
+    })();
+  </script>
+</body>
+</html>

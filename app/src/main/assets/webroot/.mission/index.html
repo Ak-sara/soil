@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Mission Control</title>
+  <style>
+    /* --- skin: edit freely, hot-reloads on save --------------------------- */
+    :root {
+      color-scheme: dark;
+      --bg: rgba(13, 15, 13, 0.94);
+      --card: #141814;
+      --card-border: #2b322b;
+      --accent: #4caf50;
+      --text: #e8efe8;
+      --muted: #7d897d;
+      --card-w: 240px;
+      --card-h: 380px;
+      --radius: 16px;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { height: 100%; margin: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font: 14px/1.4 -apple-system, Roboto, system-ui, sans-serif;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    #hint {
+      text-align: center;
+      color: var(--muted);
+      font-size: 12px;
+      padding: calc(env(safe-area-inset-top) + 20px) 12px 8px;
+    }
+    #strip {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 12px calc(env(safe-area-inset-right) + 24px) 12px calc(env(safe-area-inset-left) + 24px);
+      overflow-x: auto;
+      scroll-snap-type: x proximity;
+    }
+    .card {
+      position: relative;
+      flex: 0 0 var(--card-w);
+      height: var(--card-h);
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      scroll-snap-align: center;
+      transition: transform .12s, border-color .12s;
+    }
+    .card:active { transform: scale(.97); border-color: var(--accent); }
+    .card .thumb {
+      width: 100%;
+      height: calc(100% - 44px);
+      object-fit: cover;
+      object-position: top center;
+      background: #161a16;
+      display: block;
+    }
+    .card .label {
+      height: 44px;
+      display: flex;
+      align-items: center;
+      padding: 0 12px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .card.launcher .label::before { content: "⌂ "; color: var(--accent); }
+    .card .x {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background: rgba(0, 0, 0, .8);
+      color: #fff;
+      font-size: 18px;
+      line-height: 30px;
+      text-align: center;
+    }
+    .card.launcher .x { display: none; }
+  </style>
+</head>
+<body>
+  <div id="hint">open plants — tap to switch</div>
+  <div id="strip"></div>
+
+  <script>
+    const M = window.Soil && window.Soil.mission;
+    const strip = document.getElementById("strip");
+
+    function card(w) {
+      const el = document.createElement("div");
+      el.className = "card" + (w.isLauncher ? " launcher" : "");
+
+      const thumb = document.createElement(w.thumb ? "img" : "div");
+      thumb.className = "thumb";
+      if (w.thumb) thumb.src = w.thumb;
+      el.appendChild(thumb);
+
+      const label = document.createElement("div");
+      label.className = "label";
+      label.textContent = w.title;
+      el.appendChild(label);
+
+      if (!w.isLauncher) {
+        const x = document.createElement("div");
+        x.className = "x";
+        x.textContent = "×";
+        x.addEventListener("click", (e) => { e.stopPropagation(); M.close(w.id); });
+        el.appendChild(x);
+      }
+
+      el.addEventListener("click", () => M.select(w.id));
+      return el;
+    }
+
+    function render() {
+      const list = M ? M.data() : [];
+      strip.innerHTML = "";
+      list.forEach((w) => strip.appendChild(card(w)));
+    }
+
+    // native calls this after a card is closed
+    window.__soilMissionRefresh = render;
+
+    document.body.addEventListener("click", (e) => {
+      if (e.target === document.body || e.target.id === "strip" || e.target.id === "hint") M.dismiss();
+    });
+
+    render();
+  </script>
+</body>
+</html>

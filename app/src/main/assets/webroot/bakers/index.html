@@ -1,0 +1,965 @@
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Baker's - ICtroo</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <meta name="description" content="Baker's is ICtroo way to add variety to the game using configurable tableau counts.">
+</head>
+<style>
+    #viewport.ortho{perspective: 100dvw; perspective-origin: 50% 50%;}
+    #viewport.ortho>#tableau{transform: rotateX(60deg) scale(.96,2.8) translateY(-2%); transform-origin: bottom center;}
+
+    .top-row{
+        /* display: flex;flex-direction: row;justify-content: space-between; */
+        display:grid;grid-template-columns: auto auto 1fr;max-width: calc(100dvw - .5rem);
+        gap:.3em;
+    }
+    #ctrl-buttons{ display: grid; grid-template-columns: 1fr 1fr; gap:3px; }
+    @media (orientation:portrait){
+        #ctrl-buttons{ position:fixed; bottom:0; display: flex;flex-direction: row;margin:3px; }
+    }
+
+    /* touch-action:none (not manipulation) so a touch drag's touchmove reaches our
+       own pointermove handler instead of the browser turning it into a scroll/pan
+       gesture first -- same reasoning as svg.html's #draw{touch-action:none}. */
+    .card { cursor:grab; box-sizing:border-box; background:white; border-radius:.375rem; touch-action:none; -webkit-tap-highlight-color:transparent; }
+    /* belt-and-braces alongside img.draggable=false in makeCardEl() -- some
+       WebKit versions still start a native image drag from -webkit-user-drag
+       regardless of the draggable attribute. */
+    .card, .card img { -webkit-user-drag:none; user-drag:none; }
+    /* #jokes only appears in the fixed-size "You Lose" modal, not the board
+       itself, so it stays a fixed reference size regardless of viewport.
+       Foundation/cells used to be fixed here too -- see SLOT_BASE below for
+       why that overflowed a narrow mobile viewport. */
+    #jokes .card{width: 100px;height: 140px;}
+    #foundation .pips, #cells .pips{ font-size: 12px !important; flex-shrink: 0;}
+    #foundation pre, #cells pre{ font-size: 8px !important; }
+    .red path.cloth{fill:#6f2927 !important;}
+    .gray path.cloth{fill:#666 !important;}
+    .sel  { outline:3px solid #60a5fa; outline-offset:-2px; }
+    .btn-ctrl { color:white; border-radius:.375rem; background:rgba(255,255,255,.2); border:none; cursor:pointer; padding:0 1em;}
+    .btn-ctrl:hover:not(:disabled) { background:rgba(255,255,255,.3); }
+    .btn-ctrl:disabled { opacity:.3; cursor:default; }
+    .rico { background:white; padding:.2em 0 0 .2em;}
+
+    .rank-4>span:nth-child(1),.rank-5>span:nth-child(1),
+    .rank-6>span:nth-child(1),.rank-7>span:nth-child(1),.rank-8>span:nth-child(1) { grid-area: 1 / 1; } /* r-5 Top Left */
+    .rank-4>span:nth-child(2),.rank-5>span:nth-child(2),
+    .rank-6>span:nth-child(2),.rank-7>span:nth-child(2),.rank-8>span:nth-child(2) { grid-area: 1 / 3; } /* r-5 Top Right */
+    .rank-5>span:nth-child(5) { grid-area: 3 / 2; }
+    .rank-6>span:nth-child(3),.rank-7>span:nth-child(3),.rank-8>span:nth-child(3) { grid-area: 3 / 1; } /* r-5 Mid Left */
+    .rank-6>span:nth-child(4),.rank-7>span:nth-child(4),.rank-8>span:nth-child(4)  { grid-area: 3 / 3; } /* r-5 Mid Right */
+    .rank-4>span:nth-child(3),.rank-5>span:nth-child(3),
+    .rank-6>span:nth-child(5),.rank-7>span:nth-child(5),.rank-8>span:nth-child(5)  { grid-area: 5 / 1; } /* r-5 Bottom Left */
+    .rank-4>span:nth-child(4),.rank-5>span:nth-child(4),
+    .rank-6>span:nth-child(6),.rank-7>span:nth-child(6),.rank-8>span:nth-child(6) { grid-area: 5 / 3; } /* r-5 Bottom Right */
+    .rank-8>span:nth-child(7),.rank-7>span:nth-child(7) { grid-area: 2 / 2; }
+    .rank-8>span:nth-child(8),.rank-9>span:nth-child(9) { grid-area: 4 / 2; }
+    .rank-9>span:nth-child(1),.rank-10>span:nth-child(1) { grid-area: 1 / 1; }
+    .rank-9>span:nth-child(2),.rank-10>span:nth-child(2) { grid-area: 3 / 1; }
+    .rank-9>span:nth-child(3),.rank-10>span:nth-child(3) { grid-area: 5 / 1; }
+    .rank-9>span:nth-child(4),.rank-10>span:nth-child(4) { grid-area: 7 / 1; }
+    .rank-9>span:nth-child(5),.rank-10>span:nth-child(5) { grid-area: 1 / 3; }
+    .rank-9>span:nth-child(6),.rank-10>span:nth-child(6) { grid-area: 3 / 3; }
+    .rank-9>span:nth-child(7),.rank-10>span:nth-child(7) { grid-area: 5 / 3; }
+    .rank-9>span:nth-child(8),.rank-10>span:nth-child(8) { grid-area: 7 / 3; }
+    .rank-10>span:nth-child(9) { grid-area: 2 / 2; }
+    .rank-10>span:nth-child(10) { grid-area: 6 / 2; }
+</style>
+<body class="p-0 m-0 select-none overflow-hidden bg-emerald-700">
+<div class="grid grid-rows-[auto_1fr] h-full gap-1 p-1">
+    <div class="dvw-100 top-row">
+        <div id="cells" class="flex gap-2 justify-start"></div>
+        <div id="ctrl-buttons">
+            <button class="btn-ctrl" title="Info" onclick="game.showInfo()">ℹ︎</button>
+            <button class="btn-ctrl" title="FullScreen" onclick="fullscreen()">☐</button>
+            <button class="btn-ctrl" title="Rules" onclick="javascript:document.getElementById('game-rule').classList.remove('hidden')">⏣</button>
+            <div class="btn-ctrl flex flex-row gap-1 items-center justify-center">
+                <input type="checkbox" name="projection" onclick="javascript:(this.checked
+                ? document.getElementById('viewport').classList.add('ortho')
+                : document.getElementById('viewport').classList.remove('ortho'))" /> ⍓
+            </div>
+            <button title="Exit" class="btn-ctrl" onclick="javascript:
+                confirm('Exit Game')?window.close():'';">✗</button>
+            <button id="btn-new" class="btn-ctrl" title="New Game">🃏</button>
+            <button id="btn-undo" class="btn-ctrl" disabled>↩</button>
+            <button id="btn-redo" class="btn-ctrl" disabled>↪</button>
+        </div>
+        <div id="foundation" class="flex gap-2 justify-end"></div>
+    </div>
+    <div id="viewport">
+        <div id="tableau" class="flex gap-1 w-full items-start overflow-auto"></div>
+    </div>
+</div>
+<div id="stat-line" class="fixed top-0 right-0 text-lime-300 p-1 pr-4 mr-2 bg-gray-800/40"></div>
+
+<div id="win-overlay" class="hidden fixed inset-0 flex items-center justify-center bg-gray-800/80 z-50">
+    <div class="bg-emerald-600 rounded-xl p-8 text-center shadow-2xl">
+        <div class="text-2xl font-bold mb-6">Congrats.., You Win!</div>
+        <div style="font-size:4rem">🎉 </div>
+        <p class="mb-4">a <span id="play-game" class="font-bold"></span> Game,
+           using <span id="play-tableau" class="font-bold"></span> tableau
+           on <span id="play-cells" class="font-bold"></span> cells..</p>
+        <button onclick="game.newGame()" class="bg-amber-500 text-white px-6 py-3 rounded-lg text-lg hover:bg-amber-600">New Game</button>
+    </div>
+</div>
+<div id="lose-overlay" class="hidden fixed inset-0 flex items-center justify-center bg-gray-800/80 z-50"
+    onclick="javascript:this.classList.add('hidden')">
+    <div class="flex flex-col gap-3 justify-center bg-emerald-600 rounded-xl p-8 text-center shadow-2xl">
+        <div class="text-4xl font-bold">🪦 You Lose 🪦</div>
+        <div id="jokes" class="w-[100px] h-[140px] self-center m-6"></div>
+        <div>
+            <button class="bg-amber-500 text-white px-6 py-1 rounded-lg text-lg hover:bg-amber-600"
+                onclick="javascript:(document.getElementById('lose-overlay').classList.add('hidden'),game.undo())">↩ Undo</button>
+            <button class="bg-amber-500 text-white px-6 py-1 rounded-lg text-lg hover:bg-amber-600"
+                onclick="game.newGame()">New Game</button>
+        </div>
+    </div>
+</div>
+<div id="game-info" class="hidden fixed inset-0 flex items-center justify-center bg-gray-800/80 z-50"
+        onclick="javascript:this.classList.add('hidden')">
+    <div class="flex flex-col bg-emerald-600 rounded-xl p-8 shadow-2xl w-2xl gap-3" onclick="event.stopPropagation();">
+        <h1 id="info-title" class="text-3xl font-bold"></h1>
+        <div id="info-body" class="flex flex-col gap-2 text-sm leading-relaxed"></div>
+        <div class="flex w-full justify-center mt-2">
+            <button class="bg-amber-500 text-white px-6 py-2 rounded-lg text-lg hover:bg-blue-600"
+                onclick="javascript:document.getElementById('game-info').classList.add('hidden')">Ok</button>
+        </div>
+    </div>
+</div>
+<div id="game-rule" class="hidden fixed inset-0 flex items-center justify-center bg-gray-800/80 z-50"
+        onclick="javascript:this.classList.add('hidden')">
+    <div class="flex flex-col gap-2 bg-emerald-600 rounded-xl p-8 shadow-2xl w-3xl" onclick="event.stopPropagation();">
+        <h1 class="text-4xl font-bold">Game Config</h1>
+        <div class="flex items-center justify-between gap-3">
+            <label for="tableau-count">Tableau Count</label>
+            <div class="flex items-center gap-2">
+                <input type="range" id="tableau-count" min="7" max="9" value="9"
+                    oninput="document.getElementById('tableau-count-val').textContent=this.value"/>
+                <span id="tableau-count-val" class="w-4 text-center">9</span>
+            </div>
+        </div>
+        <div class="flex items-center justify-between gap-3">
+            <label for="cell-count">Cell Count</label>
+            <div class="flex items-center gap-2">
+                <input type="range" id="cell-count" min="3" max="5" value="4"
+                    oninput="document.getElementById('cell-count-val').textContent=this.value"/>
+                <span id="cell-count-val" class="w-4 text-center">4</span>
+            </div>
+        </div>
+        <div class="flex items-center justify-between">
+            <label for="mode">Mode</label>
+            <select name="mode" id="mode">
+                <option value="baker" selected>Baker's (Match Suit)</option>
+                <option value="freecell">Freecell (Stacking color)</option>
+            </select>
+        </div>
+        <div class="flex w-full justify-center mt-6">
+            <button class="bg-amber-500 text-white px-6 py-2 rounded-lg text-lg hover:bg-blue-600"
+                onclick="game.applyConfig()">Ok</button>
+        </div>
+    </div>
+</div>
+
+<script>
+// ── Persistence (localStorage: no expiry, unlike cookies which browsers now cap at ~400 days,
+// or ~7 days for script-set cookies under Safari ITP) ──────────────────────────────────────
+const STORE_PREFIX = 'ictroo:bakers:'
+function loadJSON(key, fallback){
+    try{ const raw = localStorage.getItem(STORE_PREFIX+key); return raw ? JSON.parse(raw) : fallback }
+    catch{ return fallback }
+}
+function saveJSON(key, value){
+    try{ localStorage.setItem(STORE_PREFIX+key, JSON.stringify(value)) } catch{}
+}
+
+class EL {
+  constructor(el,ns=''){
+    const node = ns==''?document.createElement(el):document.createElementNS("http://www.w3.org/2000/svg", el);
+    node.attr = (attr, value) => { node.setAttribute(attr, value); return node; };
+    node.attrs = (obj={}) => { Object.entries(obj).forEach(([k,v])=>node.setAttribute(k,v)); return node; };
+    node.text = (str) => { node.textContent = str; return node; };
+    node.addClass = (str) => { node.classList.add = str; return node; };
+    node.class = (str) => { node.classList.contains(str)? node.classList.remove(str):node.classList.add(str); return node; };
+    node.appendTo = (parent) => { if (parent) parent.appendChild(node); return node; };
+    return node; // `new EL(...)` returns the real DOM node itself
+  }
+}
+
+// ── Card constants & pure helpers (no game state, safe to share) ───────────────
+const seqs   = ['🤹🏻','A','2','3','4','5','6','7','8','9','10','J','Q','K']
+const shapes = ['♠️','♣️','♥️','♦️']
+const suit    = id => id.substring(id.length-2)
+const rank    = id => id.slice(0, id.length-2)
+const rankIdx = id => seqs.indexOf(rank(id))
+const isRed   = id => suit(id)==='♥️' || suit(id)==='♦️'
+const sleep   = ms => new Promise(r=>setTimeout(r, ms))
+function shuffle(arr){
+    for(let i=arr.length-1;i>0;i--){
+        const j=Math.floor(Math.random()*(i+1));
+        [arr[i],arr[j]]=[arr[j],arr[i]]
+    }
+    return arr
+}
+function slotBorder(isTarget){ return isTarget ? '#4ade80' : 'rgba(255,255,255,.3)' }
+function slotBorderW(isTarget){ return isTarget ? '2px' : '1px' }
+
+// FLIP-animates any [data-card-id] element whose screen position changed
+// between the previous render and now -- pure DOM diff, doesn't touch game state.
+function flipAnimate(prevRects){
+    document.querySelectorAll('[data-card-id]').forEach(el => {
+        const prev = prevRects[el.dataset.cardId]
+        if(!prev) return
+        const curr = el.getBoundingClientRect()
+        const dx = prev.left - curr.left, dy = prev.top - curr.top
+        if(Math.abs(dx) < 1 && Math.abs(dy) < 1) return
+        const origZ = el.style.zIndex
+        el.style.transition = 'none'
+        el.style.transform = `translate(${dx}px,${dy}px)`
+        el.style.zIndex = '1000'
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+            el.style.transition = 'transform 0.2s ease-out'
+            el.style.transform = ''
+            el.addEventListener('transitionend', () => { el.style.zIndex = origZ }, {once:true})
+        }))
+    })
+}
+
+const svgCache = {}
+const svgUrls  = {}
+async function loadSVGs(){
+    const urls = {
+        'c_jack' :'https://res.cloudinary.com/dq8jqjhhz/image/upload/v1778292054/c_jack_ty4qv1.svg',
+        'c_queen':'https://res.cloudinary.com/dq8jqjhhz/image/upload/v1778292055/c_queen_ek7qcd.svg',
+        'c_king' :'https://res.cloudinary.com/dq8jqjhhz/image/upload/v1778292054/c_king_v5y0oi.svg',
+        'c_joker':'https://res.cloudinary.com/dq8jqjhhz/image/upload/v1778292055/c_joker_vpvoxm.svg'
+    }
+    await Promise.all(Object.entries(urls).map(async ([key, url]) => {
+        svgCache[key] = await (await fetch(url)).text()
+    }))
+    const colors = {red:'#6f2927', gray:'#666'}
+    Object.entries(svgCache).forEach(([key, svg]) => {
+        Object.entries(colors).forEach(([colorName, color]) => {
+            const doc = new DOMParser().parseFromString(svg, 'image/svg+xml')
+            doc.querySelectorAll('.cloth').forEach(el => {
+                const s = el.getAttribute('style') || ''
+                if(s.includes('fill:')) el.setAttribute('style', s.replace(/fill:[^;}"]+/, 'fill:'+color))
+                else el.setAttribute('fill', color)
+            })
+            svgUrls[key+':'+colorName] = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(doc))
+        })
+    })
+}
+
+// Cells/foundation slots scale with the same computed card_w/card_h the
+// tableau already uses (see Bakers#computeCardSize) -- they used to be a
+// fixed 100x140 regardless of viewport, which overflowed a narrow mobile
+// screen since body has overflow-hidden (the row doesn't scroll, it just
+// gets cropped) once 4 foundation + cellcount cell slots at 100px each,
+// plus gaps, add up to more than the actual screen width.
+const SLOT_BASE = `w-[var(--slot-w)] h-[var(--slot-h)] relative rounded border border-green-600 flex items-center justify-center`
+
+// ── Game ─────────────────────────────────────────────────────────────────────
+// Owns all mutable state (config, board, history, stats) and every rule/move/
+// render method that acts on it. A single instance (`game`, below) runs the
+// page; DOM inline handlers call into it directly (e.g. onclick="game.undo()").
+class Bakers {
+  constructor(){
+    const savedConfig = loadJSON('config', null)
+    this.cellcount    = savedConfig?.cellcount    ?? 4
+    this.tableaucount = savedConfig?.tableaucount ?? 9
+    this.mode         = savedConfig?.mode         ?? 'baker'
+
+    this.tableau_box    = document.getElementById('tableau')
+    this.cells_box      = document.getElementById('cells')
+    this.foundation_box = document.getElementById('foundation')
+    this.btn_new        = document.getElementById('btn-new')
+    this.btn_undo       = document.getElementById('btn-undo')
+    this.btn_redo       = document.getElementById('btn-redo')
+
+    this.decks = []
+    this.gCells = this.gFoundation = this.gTableau = this.sel = null
+    this.history = []; this.historyPos = -1
+
+    this.stats = loadJSON('stats', {byConfig:{}})
+    if(!this.stats.byConfig) this.stats = {byConfig:{}}
+    this.statCounted = false
+
+    this.lastTap = {id:null, time:0}
+    this.resizeRAF = null
+
+    this.computeCardSize()
+    this.computeSlotSize()
+    this.syncConfigForm()
+    this.updateStatLine()
+
+    this.btn_new.addEventListener('click', ()=>this.newGame())
+    this.btn_undo.addEventListener('click', ()=>this.undo())
+    this.btn_redo.addEventListener('click', ()=>this.redo())
+    window.addEventListener('resize', ()=>this.handleViewportResize())
+    window.addEventListener('orientationchange', ()=>this.handleViewportResize())
+    document.addEventListener('fullscreenchange', ()=>this.handleFullscreenChange())
+  }
+
+  // card_w/card_h drive both a plain JS number (font sizes, stacking offsets --
+  // recomputed fresh on every render() call, so those always stay in sync) and
+  // two CSS custom properties (--card-w/--card-h) that every slot/card's Tailwind
+  // class references via var(...) instead of baking in a literal px value. That
+  // split is what makes handleViewportResize below a one-line fix: updating the
+  // custom properties alone is enough to resize every already-created DOM
+  // element live, with no need to regenerate their className.
+  computeCardSize(){
+      this.card_w = Math.floor((parseInt(window.getComputedStyle(document.body).width) - 45 ) / this.tableaucount)
+      this.card_h = Math.floor(this.card_w * 1.4)
+      this.OVERLAP = Math.floor(this.card_h * 0.28)
+      document.documentElement.style.setProperty('--card-w', this.card_w+'px')
+      document.documentElement.style.setProperty('--card-h', this.card_h+'px')
+  }
+
+  // slot_w/slot_h size the cells/foundation row separately from card_w/card_h --
+  // that's the tableau row's own width divided by tableaucount, a completely
+  // different budget from the top row (cells | control buttons | foundation),
+  // which has a fixed slot count (cellcount and 4) that has nothing to do with
+  // tableaucount. Shrinking tableaucount grows card_w, which then blew the top
+  // row's actual space and squeezed the control-button column. slot_w/slot_h
+  // are sized instead from the top row's own measured width minus the control
+  // column's real (content-based, so unaffected by slot size) width, capped at
+  // card_w so slots never look bigger than a tableau card.
+  computeSlotSize(){
+      const row = document.querySelector('.top-row')
+      const ctrl = document.getElementById('ctrl-buttons')
+      const cells = document.getElementById('cells')
+      const rowGap = 6 // gap-.5rem
+      // Portrait flips .top-row to a 2-row layout (buttons full-span on top,
+      // cells/foundation split the row below) -- rather than duplicate that
+      // breakpoint here, just check whether ctrl-buttons and #cells actually
+      // ended up on the same row, and split the available width accordingly.
+      const sameRow = Math.abs(ctrl.getBoundingClientRect().top - cells.getBoundingClientRect().top) < 2
+      const sideW = sameRow
+          ? Math.max(0, (row.clientWidth - ctrl.getBoundingClientRect().width - rowGap*2) / 2)
+          : Math.max(0, (row.clientWidth - rowGap) / 2)
+      const slotCount = Math.max(this.cellcount, 4)
+      this.slot_w = Math.max(24, Math.min( this.card_w,  Math.floor((sideW - rowGap*(slotCount-1)) / slotCount) ) )
+      this.slot_h = Math.floor(this.slot_w * 1.4)
+
+      document.documentElement.style.setProperty('--slot-w', this.slot_w+'px')
+      document.documentElement.style.setProperty('--slot-h', this.slot_h+'px')
+  }
+
+  applyConfig(){
+      this.cellcount    = +document.getElementById('cell-count').value
+      this.tableaucount = +document.getElementById('tableau-count').value
+      this.mode         = document.getElementById('mode').value
+      saveJSON('config', {cellcount:this.cellcount, tableaucount:this.tableaucount, mode:this.mode})
+      document.getElementById('game-rule').classList.add('hidden')
+      this.computeCardSize()
+      this.computeSlotSize()
+      this.deal()
+  }
+  syncConfigForm(){
+      document.getElementById('tableau-count').value = this.tableaucount
+      document.getElementById('tableau-count-val').textContent = this.tableaucount
+      document.getElementById('cell-count').value    = this.cellcount
+      document.getElementById('cell-count-val').textContent    = this.cellcount
+      document.getElementById('mode').value           = this.mode
+  }
+  currentConfig(){
+      return {cellcount:this.cellcount, tableaucount:this.tableaucount, mode:this.mode}
+  }
+  // Stats are bucketed by config signature so wins/losses can be attributed to the
+  // tableau/cell count / mode that was actually in play (shown on index.html).
+  bumpStat(field){
+      const cfg = this.currentConfig(), key = JSON.stringify(cfg)
+      if(!this.stats.byConfig[key]) this.stats.byConfig[key] = {config:cfg, played:0, won:0, lost:0}
+      this.stats.byConfig[key][field]++
+      saveJSON('stats', this.stats)
+      this.updateStatLine()
+  }
+  recordResult(result){
+      if(this.statCounted) return
+      this.statCounted = true
+      this.bumpStat(result)
+  }
+  statsTotals(){
+      return Object.values(this.stats.byConfig).reduce((t,c)=>({
+          played:t.played+c.played, won:t.won+c.won, lost:t.lost+c.lost
+      }), {played:0, won:0, lost:0})
+  }
+  updateStatLine(){
+      const el = document.getElementById('stat-line')
+      if(el){ const t=this.statsTotals(); el.innerHTML = `Played: ${t.played} · Won: ${t.won} · Lost: ${t.lost}` }
+  }
+
+  init(){
+      this.foundation_box.innerHTML = ''
+      this.cells_box.innerHTML = ''
+      this.tableau_box.innerHTML = ''
+      this.decks = []
+
+      for(let x=0; x<4; x++){
+          const box=new EL('div').attrs({'class':SLOT_BASE,'style':`flex-shrink:0;`});
+          this.foundation_box.append(box)
+      }
+      for(let x=0; x<this.cellcount; x++){
+          const box=document.createElement('div')
+          box.className=SLOT_BASE
+          box.style.cssText=`flex-shrink:0;`
+          box.dataset.zone='cell'; box.dataset.idx=x // drop-target lookup for drag-and-drop, see endDrag()
+          this.cells_box.append(box)
+      }
+      for(let x=0; x<this.tableaucount; x++){
+          const box=document.createElement('div')
+          box.className=`flex-1 relative rounded items-center border border-green-600 min-h-[var(--card-h)]`
+          box.dataset.zone='tableau'; box.dataset.idx=x
+          this.tableau_box.append(box)
+      }
+
+      for(let x=0; x<shapes.length; x++)
+          for(let y=1; y<seqs.length; y++)
+              this.decks.push(seqs[y]+shapes[x])
+  }
+
+  // ── History ────────────────────────────────────────────────────────────────
+  deepCopy(){
+      return {
+          cells:      [...this.gCells],
+          foundation: Object.fromEntries(shapes.map(s=>[s,[...this.gFoundation[s]]])),
+          tableau:    this.gTableau.map(col=>[...col])
+      }
+  }
+  saveState(){
+      this.history = this.history.slice(0, this.historyPos + 1)
+      this.history.push(this.deepCopy())
+      this.historyPos++
+      this.updateUndoRedo()
+  }
+  restoreState(snap){
+      this.gCells      = [...snap.cells]
+      this.gFoundation = Object.fromEntries(shapes.map(s=>[s,[...snap.foundation[s]]]))
+      this.gTableau    = snap.tableau.map(col=>[...col])
+      this.sel = null
+      this.render()
+      this.updateUndoRedo()
+  }
+  undo(){ if(this.historyPos > 0){ this.historyPos--; this.restoreState(this.history[this.historyPos]) } }
+  redo(){ if(this.historyPos < this.history.length-1){ this.historyPos++; this.restoreState(this.history[this.historyPos]) } }
+  updateUndoRedo(){
+      this.btn_undo.disabled = this.historyPos <= 0
+      this.btn_redo.disabled = this.historyPos >= this.history.length - 1
+  }
+
+  deal(){
+      this.init()
+      this.gCells      = Array(this.cellcount).fill(null)
+      this.gFoundation = {'♠️':[],'♣️':[],'♥️':[],'♦️':[]}
+      this.gTableau    = Array(this.tableaucount).fill(null).map(()=>[])
+      this.sel = null
+      this.history = []; this.historyPos = -1
+      this.statCounted = false
+      this.bumpStat('played')
+      shuffle([...this.decks]).forEach((c,i) => this.gTableau[i % this.tableaucount].push(c))
+      this.saveState()
+      this.render()
+      if(!document.fullscreenElement){ document.documentElement.requestFullscreen();}
+  }
+  newGame(){
+      document.getElementById('win-overlay').classList.add('hidden')
+      this.deal()
+  }
+  showInfo(){
+      const isBaker = this.mode === 'baker'
+      document.getElementById('info-title').textContent = 'How to Play'
+      document.getElementById('info-body').innerHTML = `
+          <p><b>Goal:</b> Move all 52 cards to the 4 foundation piles, built up by suit from Ace to King.</p>
+
+          <p><b>Tableau (${this.tableaucount} columns):</b> Stack cards in descending rank. The stacking rule depends on the mode:</p>
+          <ul class="list-disc ml-5">
+              <li ${isBaker ? 'class="font-bold underline"' : ''}>Baker's Game — same suit (e.g. 9♠ on 10♠)</li>
+              <li ${!isBaker ? 'class="font-bold underline"' : ''}>Freecell mode — alternating color (e.g. 9♥ on 10♠)</li>
+          </ul>
+          <p class="text-green-200 text-xs">Currently playing: <b>${isBaker ? "Baker's Game" : "Freecell"}</b></p>
+
+          <p><b>Holding slots (${this.cellcount} slots, top-left):</b> Park any single card here temporarily to free up moves.
+             More empty slots + empty columns = longer sequences you can move at once.</p>
+
+          <p><b>Foundation (top-right):</b> Cards move up automatically once the rank below is already there.</p>
+          <p class="text-green-200 text-xs">Tip: double-click a card to send it to a holding slot instantly.</p>
+          <p class="text-green-200 text-xs">${(()=>{
+              const t=this.statsTotals(), c=this.stats.byConfig[JSON.stringify(this.currentConfig())] || {played:0,won:0,lost:0}
+              const pct=(w,p)=> p ? ' · '+Math.round(w/p*100)+'% win rate' : ''
+              return `All variants: ${t.played} played · ${t.won} won · ${t.lost} lost${pct(t.won,t.played)}<br>`
+                   + `This variant: ${c.played} played · ${c.won} won · ${c.lost} lost${pct(c.won,c.played)}`
+          })()}</p>`
+      document.getElementById('game-info').classList.remove('hidden')
+  }
+
+  // ── Queries ────────────────────────────────────────────────────────────────
+  freeCells(){ return this.gCells.filter(c=>c===null).length }
+  maxMovable(excludeCol){
+      const emptyT = this.gTableau.reduce((n,col,i)=> n+(col.length===0 && i!==excludeCol ? 1 : 0), 0)
+      return (this.freeCells()+1) * Math.pow(2, emptyT)
+  }
+  selCards(){
+      if(!this.sel) return []
+      if(this.sel.zone==='cell') return [this.gCells[this.sel.idx]]
+      return this.gTableau[this.sel.col].slice(this.sel.from)
+  }
+  canGoToFoundation(id){
+      return rankIdx(id) === this.gFoundation[suit(id)].length + 1
+  }
+  canStack(child, parent){
+      if(this.mode === 'freecell') return isRed(child) !== isRed(parent) && rankIdx(child) === rankIdx(parent) - 1
+      return suit(child) === suit(parent) && rankIdx(child) === rankIdx(parent) - 1
+  }
+  canDrop(zone, idx){
+      if(!this.sel) return false
+      const moving=this.selCards(), bot=moving[0]
+      if(zone==='cell') return moving.length===1 && this.gCells[idx]===null
+      if(zone==='tableau'){
+          const col=this.gTableau[idx], empty=col.length===0
+          if(moving.length > this.maxMovable(empty ? idx : -1)) return false
+          if(empty) return true
+          return this.canStack(bot, col[col.length-1])
+      }
+      return false
+  }
+
+  // ── Moves ──────────────────────────────────────────────────────────────────
+  // Moves one card at a time (render+flip between each) rather than mutating the
+  // whole cascade before a single render -- a card buried under a later same-tick
+  // move to the same foundation would otherwise never get its own rendered
+  // element, so it'd just vanish instead of animating.
+  async autoFoundation(){
+      let moved=true
+      while(moved){
+          moved=false
+          for(let i=0; i<this.gCells.length; i++){
+              const c=this.gCells[i]
+              if(c && this.canGoToFoundation(c)){
+                  this.gFoundation[suit(c)].push(c); this.gCells[i]=null; moved=true
+                  this.render()
+                  await sleep(220)
+                  break
+              }
+          }
+          if(moved) continue
+          for(const col of this.gTableau){
+              if(col.length){
+                  const top=col[col.length-1]
+                  if(this.canGoToFoundation(top)){
+                      this.gFoundation[suit(top)].push(top); col.pop(); moved=true
+                      this.render()
+                      await sleep(220)
+                      break
+                  }
+              }
+          }
+      }
+  }
+  checkWin(){
+      if(shapes.every(s=>this.gFoundation[s].length===13)){
+          this.recordResult('won')
+          setTimeout(()=>{
+              document.getElementById('play-game').innerHTML=document.getElementById('mode').value=='baker'? "Baker's":"Freecell"
+              document.getElementById('play-tableau').innerHTML=document.getElementById('tableau-count').value
+              document.getElementById('play-cells').innerHTML=document.getElementById('cell-count').value
+              document.getElementById('win-overlay').classList.remove('hidden')
+          }, 300)
+      }
+  }
+  hasAnyMove(){
+      const fc = this.freeCells()
+      for(let i=0; i<this.cellcount; i++){
+          const c=this.gCells[i]; if(!c) continue
+          if(this.canGoToFoundation(c)) return true
+          for(let j=0; j<this.tableaucount; j++){
+              const col=this.gTableau[j]
+              if(!col.length || this.canStack(c, col[col.length-1])) return true
+          }
+      }
+      for(let col=0; col<this.tableaucount; col++){
+          const c=this.gTableau[col]; if(!c.length) continue
+          if(this.canGoToFoundation(c[c.length-1])) return true
+          if(fc > 0) return true  // top card can always go to a free cell
+          for(let from=0; from<c.length; from++){
+              const seq=c.slice(from)
+              let valid=true
+              for(let k=0; k<seq.length-1; k++) if(!this.canStack(seq[k+1],seq[k])){ valid=false; break }
+              if(!valid) continue
+              const bot=seq[0]
+              for(let dest=0; dest<this.tableaucount; dest++){
+                  if(dest===col) continue
+                  const dc=this.gTableau[dest], empty=dc.length===0
+                  if(seq.length > this.maxMovable(empty ? dest : -1)) continue
+                  if(empty || this.canStack(bot, dc[dc.length-1])) return true
+              }
+          }
+      }
+      return false
+  }
+  checkLose(){
+      if(shapes.every(s=>this.gFoundation[s].length===13)) return
+      if(this.hasAnyMove()) return
+      this.recordResult('lost')
+      setTimeout(()=> document.getElementById('lose-overlay').classList.remove('hidden'), 300)
+  }
+  async executeMove(zone, idx){
+      const moving=this.selCards()
+      if(this.sel.zone==='cell') this.gCells[this.sel.idx]=null
+      else this.gTableau[this.sel.col].splice(this.sel.from, moving.length)
+      if(zone==='cell') this.gCells[idx]=moving[0]
+      else              this.gTableau[idx].push(...moving)
+      this.sel=null
+      this.render()
+      await this.autoFoundation()
+      this.saveState()
+      this.render()
+      this.checkWin()
+      this.checkLose()
+  }
+
+  // ── Click Handlers ─────────────────────────────────────────────────────────
+  // Native dblclick doesn't fire reliably on touch devices, so double-clicks/double-taps
+  // are detected manually by timing taps on the same card id. Elements are recreated on
+  // every render(), so the DOM node can't hold state between the two taps — key on card id instead.
+  resolveTap(cardId, onSingle, onDouble){
+      const now = Date.now()
+      if(this.lastTap.id === cardId && now - this.lastTap.time < 350){
+          this.lastTap = {id:null, time:0}
+          onDouble()
+      } else {
+          this.lastTap = {id:cardId, time:now}
+          onSingle()
+      }
+  }
+  handleCellClick(idx){
+      if(this.sel?.zone==='cell' && this.sel.idx===idx){ this.sel=null; this.render(); return }
+      if(this.sel && this.canDrop('cell', idx)){ this.executeMove('cell', idx); return }
+      if(this.gCells[idx]){ this.sel={zone:'cell', idx}; this.render() }
+      else { this.sel=null; this.render() }
+  }
+  handleTableauBgClick(e, col){
+      e.stopPropagation()
+      if(this.sel && this.canDrop('tableau', col)){ this.executeMove('tableau', col); return }
+      this.sel=null; this.render()
+  }
+  // The id sequence starting at cardIdx, and whether it's a legal unit to pick
+  // up (single cell card, or a tableau run where every adjacent pair stacks) --
+  // shared by click-to-select and drag-to-pick-up so both follow one rule.
+  sequenceAt(zone, colOrIdx, cardIdx){
+      if(zone==='cell'){
+          const c=this.gCells[colOrIdx]
+          return c ? {ids:[c], valid:true} : {ids:[], valid:false}
+      }
+      const ids=this.gTableau[colOrIdx].slice(cardIdx)
+      let valid=true
+      for(let k=0; k<ids.length-1; k++) if(!this.canStack(ids[k+1], ids[k])){ valid=false; break }
+      return {ids, valid}
+  }
+  // What a plain tap/click on a card does (as opposed to a drag) -- select it,
+  // or if something's already selected, try dropping it here.
+  handleCardTap(zone, colOrIdx, cardIdx){
+      if(zone==='cell'){ this.handleCellClick(colOrIdx); return }
+      const col=colOrIdx
+      if(this.sel){
+          if(this.sel.zone==='tableau' && this.sel.col===col && cardIdx>=this.sel.from){ this.sel=null; this.render(); return }
+          if(this.canDrop('tableau', col)){ this.executeMove('tableau', col); return }
+      }
+      const seq=this.sequenceAt('tableau', col, cardIdx)
+      this.sel = seq.valid ? {zone:'tableau', col, from:cardIdx} : null
+      this.render()
+  }
+  // Double-click/double-tap top card → send to first free cell
+  async handleCardDblClick(col, cardIdx){
+      this.sel = null
+      if(cardIdx !== this.gTableau[col].length - 1) return  // only top card
+      const cellIdx = this.gCells.indexOf(null)
+      if(cellIdx === -1) return  // no free cell available
+      const cardId = this.gTableau[col].pop()
+      this.gCells[cellIdx] = cardId
+      this.render()
+      await this.autoFoundation()
+      this.saveState()
+      this.render()
+      this.checkWin()
+      this.checkLose()
+  }
+
+  // ── Drag & Drop ────────────────────────────────────────────────────────────
+  // Pointer-events based (not the HTML5 Drag and Drop API) so it works the same
+  // on touch as on mouse. A pointerdown on a card doesn't commit to drag vs tap
+  // right away -- only past a small movement threshold does it become a drag;
+  // released before that, it falls through to the exact same handleCardTap /
+  // resolveTap path a plain click would take, so click-to-select-then-click-to-
+  // move keeps working unchanged alongside dragging.
+  handleCardPointerDown(e, zone, colOrIdx, cardIdx, cardId, isTopOfColumn){
+      if(e.pointerType==='mouse' && e.button!==0) return
+      e.stopPropagation()
+      const seq=this.sequenceAt(zone, colOrIdx, cardIdx)
+      const startX=e.clientX, startY=e.clientY
+      const targetEl=e.currentTarget, pointerId=e.pointerId
+      let dragStarted=false, dragState=null
+      targetEl.setPointerCapture(pointerId)
+
+      const onMove = ev=>{
+          if(!dragStarted){
+              if(!seq.valid) return
+              if(Math.hypot(ev.clientX-startX, ev.clientY-startY) < 6) return
+              dragState = this.beginDrag(zone, colOrIdx, cardIdx, seq)
+              if(!dragState) return // e.g. ortho (isometric) view active -- stays a tap instead
+              dragState.startX=startX; dragState.startY=startY
+              dragStarted=true
+          }
+          this.updateDrag(dragState, ev)
+      }
+      const finish = (ev, cancelled)=>{
+          targetEl.removeEventListener('pointermove', onMove)
+          targetEl.removeEventListener('pointerup', onUp)
+          targetEl.removeEventListener('pointercancel', onCancel)
+          try{ targetEl.releasePointerCapture(pointerId) }catch{}
+          if(dragStarted){ cancelled ? this.cancelDrag() : this.endDrag(dragState, ev) }
+          else if(!cancelled){
+              if(isTopOfColumn) this.resolveTap(cardId, ()=>this.handleCardTap(zone,colOrIdx,cardIdx), ()=>this.handleCardDblClick(colOrIdx,cardIdx))
+              else this.handleCardTap(zone,colOrIdx,cardIdx)
+          }
+      }
+      const onUp = ev=>finish(ev,false)
+      const onCancel = ev=>finish(ev,true)
+      targetEl.addEventListener('pointermove', onMove)
+      targetEl.addEventListener('pointerup', onUp)
+      targetEl.addEventListener('pointercancel', onCancel)
+  }
+  // Lifts the picked-up card(s) out of normal flow (position:fixed, pinned to
+  // their current on-screen box so w-full/h-full don't reflow against the
+  // viewport) so they can be dragged freely over any drop target while the
+  // rest of the board stays untouched -- render() at drag end (via executeMove
+  // or the snap-back below) rebuilds everything fresh, which is also what
+  // cleans these inline styles back up; nothing to undo manually on success.
+  beginDrag(zone, colOrIdx, cardIdx, seq){
+      if(document.getElementById('viewport').classList.contains('ortho')) return null // 3D transform breaks position:fixed math
+      const els=seq.ids.map(id=>document.querySelector(`[data-card-id="${CSS.escape(id)}"]`))
+      if(els.some(el=>!el)) return null
+      const rects=els.map(el=>el.getBoundingClientRect())
+      els.forEach((el,i)=>{
+          const r=rects[i]
+          Object.assign(el.style, {
+              position:'fixed', left:r.left+'px', top:r.top+'px', width:r.width+'px', height:r.height+'px',
+              margin:'0', zIndex:2000+i, pointerEvents:'none', transition:'none'
+          })
+      })
+      this.sel = zone==='cell' ? {zone:'cell', idx:colOrIdx} : {zone:'tableau', col:colOrIdx, from:cardIdx}
+      this.updateDropHighlights()
+      return {els, rects, zone, colOrIdx}
+  }
+  updateDrag(dragState, ev){
+      const dx=ev.clientX-dragState.startX, dy=ev.clientY-dragState.startY
+      dragState.els.forEach((el,i)=>{
+          const r=dragState.rects[i]
+          el.style.left=(r.left+dx)+'px'
+          el.style.top =(r.top+dy)+'px'
+      })
+  }
+  // Border highlighting only (no full render -- that would tear down the
+  // dragged elements mid-gesture); targets don't change again until the drop.
+  updateDropHighlights(){
+      Array.from(this.cells_box.children).forEach((box,i)=>{
+          const isTarget=this.sel && this.canDrop('cell', i)
+          box.style.borderColor=slotBorder(isTarget)
+          box.style.borderWidth=slotBorderW(isTarget)
+      })
+      Array.from(this.tableau_box.children).forEach((box,i)=>{
+          const isTarget=this.sel && this.canDrop('tableau', i)
+          box.style.borderColor=slotBorder(isTarget)
+          box.style.borderWidth=slotBorderW(isTarget)
+      })
+  }
+  endDrag(dragState, ev){
+      const hit=document.elementFromPoint(ev.clientX, ev.clientY)
+      const zoneEl=hit && hit.closest('[data-zone]')
+      const zone=zoneEl?.dataset.zone, idx=zoneEl ? +zoneEl.dataset.idx : null
+      if(zone && this.canDrop(zone, idx)) this.executeMove(zone, idx)
+      else { this.sel=null; this.render() } // invalid/no target -- render() flips the card(s) back
+  }
+  cancelDrag(){
+      this.sel=null
+      this.render()
+  }
+
+  // ── Render ─────────────────────────────────────────────────────────────────
+  makeCardEl(id, selected){
+      const shp=suit(id), no=rank(id), ri=rankIdx(id)
+      const color =isRed(id)?'text-red-600':'text-gray-900'
+      const bg =isRed(id)?'red':'gray'
+      const border=isRed(id)?'border border-red-300':'border border-gray-300'
+      const fs = Math.floor(this.card_w*.14)
+
+      const card=document.createElement('div')
+      // w-full (not max-w-[card_w]) so the card exactly fills its containing
+      // box's real flex-computed width -- card_w is only a JS estimate
+      // ((bodyWidth - 45) / tableaucount) and doesn't precisely account for
+      // gaps/borders, so capping width to it left a leftover gap on one side
+      // of each tableau card. Cells/foundation boxes are already fixed at
+      // exactly card_w via SLOT_BASE, so this is a no-op there.
+      card.className=`card ${bg} ${selected?'sel':''} shadow-md absolute ${border} w-full h-full max-h-[var(--card-h)] flex items-center justify-center`
+
+      const inner=document.createElement('div')
+      const grid=['🤹🏻','J','Q','K'].indexOf(no)> -1 ? `rounded-xl ${border} grid-cols-1 overflow-hidden`
+          : ['A','2','3'].indexOf(no)> -1 ? `grid-cols-1`
+          : (['9','10'].indexOf(no)> -1 ? `rank-${no} grid-cols-3 grid-rows-7 px-[10px] py-[5px]` : `rank-${no} grid-cols-3 grid-rows-5 px-[10px] py-[5px]`)
+
+
+      inner.className=`grid ${grid} h-9/10 w-8/10 items-center justify-center`
+      if(['🤹🏻','J','Q','K'].indexOf(no)> -1){
+          const svgKey = no==='J'?'c_jack': no==='Q'?'c_queen': no==='K'?'c_king':'c_joker'
+          const ima = document.createElement('img')
+          ima.className = 'object-cover object-center w-full h-full'
+          ima.src = svgUrls[svgKey+':'+bg] || ''
+          ima.draggable = false // img is natively draggable -- would hijack our own pointer-based drag on face cards
+          inner.append(ima)
+      }else{
+          for(let x=0; x<ri; x++){
+              const pip=document.createElement('span')
+              const ts=no=='A' ? Math.floor(this.card_w*.3) : Math.floor(this.card_w*.15);
+              pip.className=`pips flex items-center justify-center text-[${ts}px] ${no=='A'?'text-shadow-lg':''}`
+              pip.textContent=shp
+              inner.append(pip)
+          }
+      }
+
+      const tl=document.createElement('div'), br=document.createElement('div')
+      tl.className=`rico top-0 left-0 absolute leading-tight flex flex-col items-center justify-center ${color}`
+      br.className=`rico right-0 bottom-0 rotate-[180deg] absolute leading-tight flex flex-col items-center justify-center ${color}`
+      tl.innerHTML=`<pre class="text-center text-md">${no=='🤹🏻'? 'J\nO\nK\nE\nR': no+"\n"+shp }</pre>`
+      br.innerHTML=`<pre class="text-center text-md">${no=='🤹🏻'? 'J\nO\nK\nE\nR': no+"\n"+shp }</pre>`
+
+      card.dataset.cardId = id
+      card.append(inner, tl, br)
+      return card
+  }
+
+  render(){
+      const prevRects = {}
+      document.querySelectorAll('[data-card-id]').forEach(el => {
+          prevRects[el.dataset.cardId] = el.getBoundingClientRect()
+      })
+      // Cells
+      Array.from(this.cells_box.children).forEach((box,i)=>{
+          box.innerHTML=''
+          const isTarget=this.sel && this.canDrop('cell',i)
+          box.style.borderColor=slotBorder(isTarget)
+          box.style.borderWidth=slotBorderW(isTarget)
+          box.onclick=e=>{e.stopPropagation(); this.handleCellClick(i)}
+          if(this.gCells[i]){
+              const cardId=this.gCells[i]
+              const el=this.makeCardEl(cardId, this.sel?.zone==='cell' && this.sel.idx===i)
+              el.style.position='relative'
+              el.onclick=e=>e.stopPropagation() // real interaction handled via pointerdown below; this just stops the trailing synthetic click from reaching box.onclick
+              el.addEventListener('pointerdown', e=>this.handleCardPointerDown(e,'cell',i,0,cardId,false))
+              box.append(el)
+          } else {
+              const ph=document.createElement('span')
+              ph.style.cssText='color:rgba(255,255,255,.2);font-size:1.5rem'
+              ph.textContent='💃🏻'
+              box.append(ph)
+          }
+      })
+
+      // Foundation
+      Array.from(this.foundation_box.children).forEach((box,i)=>{
+          box.innerHTML=''
+          const shp=shapes[i], pile=this.gFoundation[shp]
+          box.style.borderColor='rgba(255,255,255,.3)'
+          box.style.borderWidth='1px'
+          if(pile.length){
+              const el=this.makeCardEl(pile[pile.length-1], false)
+              el.style.position='relative'
+              el.style.cursor='default'
+              box.append(el)
+          } else {
+              const ph=document.createElement('span')
+              ph.style.cssText='color:rgba(255,255,255,.25);font-size:2rem'
+              ph.textContent=shp
+              box.append(ph)
+          }
+      })
+
+      // Tableau
+      const availH = document.getElementById('viewport').clientHeight || window.innerHeight
+      Array.from(this.tableau_box.children).forEach((box,i)=>{
+          box.innerHTML=''
+          const col=this.gTableau[i], n=col.length
+          const eff = n <= 1 ? this.OVERLAP : Math.min(this.OVERLAP, Math.max(4, Math.floor((availH - this.card_h) / (n - 1))))
+          const totalH=n===0 ? this.card_h : (n-1)*eff+this.card_h
+          const isTarget=this.sel && this.canDrop('tableau',i)
+          box.style.height=totalH+'px'
+          box.style.borderColor=slotBorder(isTarget)
+          box.style.borderWidth=slotBorderW(isTarget)
+          box.onclick=e=>this.handleTableauBgClick(e,i)
+          if(n===0){
+              const ph=document.createElement('div')
+              ph.style.cssText='color:rgba(255,255,255,.15);font-size:2.5rem;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%)'
+              ph.textContent='♟'
+              box.append(ph)
+          }
+          col.forEach((cardId,j)=>{
+              const isSel=this.sel?.zone==='tableau' && this.sel.col===i && j>=this.sel.from
+              const el=this.makeCardEl(cardId, isSel)
+              el.style.top=`${j*eff}px`
+              el.style.left='0'
+              el.style.zIndex=j
+              el.onclick=e=>e.stopPropagation() // real interaction handled via pointerdown below; this just stops the trailing synthetic click from reaching box.onclick
+              el.addEventListener('pointerdown', e=>this.handleCardPointerDown(e,'tableau',i,j,cardId,j===n-1))
+              box.append(el)
+          })
+      })
+      flipAnimate(prevRects)
+  }
+
+  // card_w/card_h/OVERLAP used to be computed once at script load and never
+  // touched again -- fine as long as the viewport never changes size after
+  // that, but entering/exiting fullscreen, rotating the device, or the
+  // browser chrome hiding/showing on scroll all resize the viewport without a
+  // page reload, which left every pixel value derived from the stale numbers
+  // (slot/card size via the --card-w/--card-h custom properties, and the
+  // stacking overlap `eff`/`totalH` computed straight from card_h inside
+  // render()) out of sync with the tableau's actual flex-computed width. Since
+  // the tableau/box width itself is plain CSS (flex-1 / w-full) it always
+  // tracked live -- only these derived numbers needed a recompute + re-render.
+  handleViewportResize(){
+      if(this.resizeRAF) cancelAnimationFrame(this.resizeRAF)
+      // Double rAF, not single -- the first frame after resize/orientationchange/
+      // fullscreenchange fires can still report the pre-change layout on some
+      // engines (most visible exiting fullscreen, less so entering it), same
+      // reasoning as flipAnimate's own double rAF elsewhere in this file.
+      this.resizeRAF=requestAnimationFrame(()=>{
+          this.resizeRAF=requestAnimationFrame(()=>{ this.computeCardSize(); this.computeSlotSize(); this.render() })
+      })
+  }
+  // Exiting fullscreen can keep resizing the actual window/viewport for a
+  // while after 'fullscreenchange' fires -- some platforms play a un-fullscreen
+  // window animation whose final size lands well after even a couple of
+  // frames, so the double rAF above still measures too early. Re-check once
+  // more after that animation has had time to finish.
+  handleFullscreenChange(){
+      this.handleViewportResize()
+      setTimeout(()=>this.handleViewportResize(), 350)
+  }
+}
+
+let fullscreen=()=>{
+  if(!!document.fullscreenElement){ document.exitFullscreen(); }
+  else{document.documentElement.requestFullscreen();}
+};
+
+// Soil wraps each Plant in a pull-to-refresh gesture; disable it here so a
+// downward card drag isn't stolen as a page reload.
+window.Soil && window.Soil.pullToRefresh(false)
+
+const game = new Bakers()
+loadSVGs().then(() => {
+    document.getElementById('jokes').prepend(game.makeCardEl('🤹🏻♦️'))
+    game.deal()
+})
+</script>
+</html>

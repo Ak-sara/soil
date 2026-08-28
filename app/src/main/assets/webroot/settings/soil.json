@@ -1,0 +1,6 @@
+{
+  "name": "Settings",
+  "version": "1.0.0",
+  "description": "Toggle and configure the HTTP, WebDAV and SSH servers.",
+  "category": "system"
+}

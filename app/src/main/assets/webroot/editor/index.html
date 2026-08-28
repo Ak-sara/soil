@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<title>SVG Maker</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="svgIcon.css"/>
+<script>if (window.isTauri) document.documentElement.classList.add('tauri');</script>
+</head>
+<style>
+:root{
+    --hlight:#F93;
+    --hlight2:cyan;
+}
+*{margin:0;padding: 0;}
+body{
+    padding:.5em; gap:.5em;
+    width:calc(100dvw - 1em);
+    height:calc(100dvh - 1em); max-height:calc(100dvh - 1em);
+    display: grid;
+    grid-template-rows: auto auto 1fr;
+    grid-template-columns: 1fr auto minmax(300px, 28vw);
+    grid-template-areas: "header header header"
+    "toolbar nav-size sidebar"
+    "screen nav-size sidebar";
+    background-color: #111;
+}
+.tauri body{
+    height:calc(100dvh - 2.8em); max-height:calc(100dvh - 2.8em);
+}
+body>*{min-height:0;}
+.separator{grid-area:nav-size;align-self:center;cursor:col-resize;
+    color: white; line-height: .8; width:.5em; margin: .2em -.5em .2em -.25em; }
+header{ grid-area:header;}
+.toolbar{grid-area:toolbar; }
+header,.toolbar{
+    display: flex; flex-direction: row; gap:.5em;width:100%;
+    background-color: #222;color:#999;border-radius:.5em;
+}
+header>div,
+.toolbar>div{
+    background-color: #333;
+    display:flex; align-items: center; gap:.3em; padding: .15em .4em;
+}
+header>div:first-child,
+.toolbar>div:first-child{border-radius: .5em 0 0 .5em;}
+header>div:last-child,
+.toolbar>div:last-child{margin-left:auto;border-radius: 0 .5em .5em 0;}
+
+button{ background: none;border-radius:.3em; padding:.1em .2em;border:1px solid #999;color:#EEE; }
+button .ic{background: #EEE;}
+button:hover{color:var(--hlight);border-color:var(--hlight);cursor:pointer; }
+button:hover .ic{background: var(--hlight);}
+
+main{
+    grid-area:screen;
+    position: relative;
+    display: block;
+    overflow: hidden;
+    background-color: #222;color:#999;border-radius:.5em;
+    --gutter-w: 2.5ch;
+}
+main>*{width:100%;height:100%;}
+
+details,main{background-color: #333;}
+details,summary{border-radius:.5em .5em 0 0;user-select: none;}
+main pre, main textarea{
+    margin:0; padding:.5em .5em .5em calc(var(--gutter-w) + 1em); border:0; position:absolute; inset:0;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 13px; line-height:1.4; white-space:pre;
+    background: transparent;
+}
+main pre{ overflow:hidden; pointer-events:none; }
+main code.hljs{ padding:0; background:transparent; display:block; width: max-content;}
+main textarea{ overflow:auto; resize:none; color:transparent; caret-color:#fff; }
+#lineNumbers{
+    position:absolute; top:0; bottom:0; left:0; width:calc(var(--gutter-w) + .5em);
+    padding:.5em .5em 0 0; box-sizing:border-box;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 13px; line-height:1.4; text-align:right; white-space:pre;
+    color:#666; background:#2a2a2a; border-right:1px solid #444;
+    overflow:hidden; user-select:none; pointer-events:none;
+}
+
+nav{grid-area:sidebar;display: grid;grid-template-rows: minmax(0,1fr) auto auto;overflow-x: hidden;}
+nav>details:first-of-type{
+    display:flex!important;flex-direction:column;min-height:0;
+}
+nav>details:first-of-type ul{flex:1;min-height:0;overflow: auto;}
+@supports selector(::details-content) {
+    nav>details:first-of-type::details-content{display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden;}
+}
+details{
+    color:#EEE;
+}
+details>*{padding: .2em; }
+summary{
+    background-color: #444;
+}
+summary:hover{cursor:pointer;background-color: #555;}
+summary>*:nth-child(n+1){float:right}
+label,button{white-space: nowrap;}
+ul{ list-style: none; }
+button.active, li:hover, li.selected{ cursor:pointer;
+    border-radius: .2em;
+    box-shadow:-1px 1px 4px 0px rgba(80,190,255,.6);
+}
+.mb-5{margin-bottom:.5em;}
+.kv{
+    display: flex; gap:.5em; margin:.25em 0; align-items: center;
+}
+.kv div{display: flex; flex-direction: row; gap:.2em;}
+.kv div:first-child{
+    flex-grow: 1;
+}
+.kv div:first-child input:first-of-type{ margin:0 1em;max-width: 50px;}
+.kv label{min-width: 100px;}
+.kv label label{width: min-content;min-width: auto;}
+.kv label input{margin-left: auto;}
+.kv label.flex{ width: min-content; }
+.kv input[type="text"],.kv input[type="range"]{outline: none;
+    width: stretch; color:#DDD; background: none;border:none;
+    border-bottom:1px solid #666; padding: .1em .3em;}
+.kv input[type='color']{border: none; background: none;}
+.flex{display: flex;width:100%;gap:.1em;}
+.justify-between{justify-content: space-between;}
+.scrolling{overflow: auto;}
+</style>
+<body>
+<header>
+    <div>
+        <input type="file" id="fileInput" accept=".svg,image/svg+xml" style="display:none"/>
+        <button onclick="document.getElementById('fileInput').click()"> <i class="ic open"></i> </button>
+        <button id="downloadBtn"> <i class="ic download"></i> </button>
+         │
+    </div>
+
+    <div>
+        │ <button><i class="ic sidebar"></i></button>
+        <button onclick="fullscreen()"> <i class="ic fullscreen"></i></button>
+        <button onclick="window.location.reload()"> <i class="ic refresh"></i></button>
+    </div>
+</header>
+<div class="toolbar">
+    <div id="pathTools">
+        Find: <button ><i class="ic find"></i></button>
+    </div>
+    <div>
+
+    </div>
+</div>
+<main>
+    <div id="lineNumbers">1</div>
+    <pre id="codeHighlight"><code class="language-xml"></code></pre>
+    <textarea id="code" spellcheck="false"></textarea>
+</main>
+<div class="separator">🁢🁢🁢</div>
+<nav>
+    <details open class="mb-5">
+        <summary>Dir Tree
+            <button data-move-node="down"><i class="ic down"></i></button>
+            <button data-move-node="up"><i class="ic up"></i></button>
+            <button data-move-node="right"><i class="ic right"></i></button>
+            <button data-move-node="left"><i class="ic left"></i></button>
+        </summary>
+        <ul id="treeList"></ul>
+    </details>
+
+    <details>
+        <summary>Document </summary>
+        <div class="kv">
+            <label>width</label>
+            <input type="text" id="docWidthInput" value="12"/>
+        </div>
+        <div class="kv">
+            <label>height</label>
+            <input type="text" id="docHeightInput" value="12"/>
+        </div>
+        <div class="kv">
+            <label>viewbox</label>
+            <input type="text" name='viewbox' id="docViewboxInput" value="0 0 12 12"/>
+        </div>
+        <h4>Config </h4>
+        <div class="kv">
+            <label>Fraction <span id="fract_value">1</span></label>
+            <input type="range" id='fract' min='0' max="4" value="2"/>
+        </div>
+        <h4><input type="checkbox" id="defaultPropsEnabled" checked> Default props (auto attribute on create) </h4>
+        <div class="kv">
+            <label class="flex">fill</label><input type="color" id="defaultFillColor" value="#ffffff"/>
+            <input type="text" id="defaultFillText" value="none" />
+        </div><div class="kv">
+            <label class="flex">stroke</label><input type="color" id="defaultStrokeColor"/>
+            <input type="text" id="defaultStrokeText" value="purple" />
+        </div><div class="kv">
+            <label>stroke-width</label><input type="number" id="defaultStrokeWidth" value="1"/>
+        </div>
+    </details>
+</nav>
+</body>
+</html>
+<script>
+let suppressCodeSync = false;
+
+
+
+function applyParsed({w, h, children}){
+  doc = { children };
+  selected = null;
+  setPageSize(w, h);
+}
+function loadSvgSource(svgText){
+  const result = parseSvgText(svgText);
+  if (!result) { alert('Could not parse SVG file'); return; }
+  applyParsed(result);
+}
+function applyCodeEdits(){
+  const result = parseSvgText(codeTA.value);
+  if (result) applySourceEdit(result);
+}
+document.getElementById('fileInput').addEventListener('change', e=>{
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => loadSvgSource(reader.result);
+  reader.readAsText(file);
+});
+
+
+const codeTA = document.getElementById('code');
+const codeHL = document.querySelector('#codeHighlight code');
+const lineNumbers = document.getElementById('lineNumbers');
+function highlightCode(){
+  codeHL.textContent = codeTA.value;
+  delete codeHL.dataset.highlighted;
+  hljs.highlightElement(codeHL);
+  syncCodeScroll();
+}
+function updateLineNumbers(){
+  const lines = codeTA.value.split('\n').length;
+  document.querySelector('main').style.setProperty('--gutter-w', (String(lines).length+1.5)+'ch');
+  let out = '';
+  for (let i=1;i<=lines;i++) out += i+'\n';
+  lineNumbers.textContent = out;
+}
+function syncCodeScroll(){
+  codeHL.parentElement.scrollTop = codeTA.scrollTop;
+  codeHL.parentElement.scrollLeft = codeTA.scrollLeft;
+  lineNumbers.scrollTop = codeTA.scrollTop;
+}
+
+codeTA.addEventListener('input', ()=>{
+  highlightCode();
+  updateLineNumbers();
+});
+codeTA.addEventListener('scroll', syncCodeScroll);
+updateLineNumbers();
+
+
+const separator = document.querySelector('.separator');
+let navDrag = null;
+separator.addEventListener('pointerdown', e=>{
+  navDrag = { startX: e.clientX, startWidth: document.querySelector('nav').getBoundingClientRect().width };
+  separator.setPointerCapture(e.pointerId);
+  document.body.style.cursor = 'col-resize';
+  document.body.style.userSelect = 'none';
+});
+separator.addEventListener('pointermove', e=>{
+  if (!navDrag) return;
+  const newWidth = Math.min(Math.max(navDrag.startWidth + (navDrag.startX-e.clientX), 220), window.innerWidth*0.6);
+  document.body.style.gridTemplateColumns = `1fr auto ${newWidth}px`;
+  syncCanvasSize();
+});
+function endNavDrag(){
+  navDrag = null;
+  document.body.style.cursor = '';
+  document.body.style.userSelect = '';
+}
+separator.addEventListener('pointerup', endNavDrag);
+separator.addEventListener('pointercancel', endNavDrag);
+
+let fullscreen=async ()=>{
+  if(window.isTauri){
+    const win = window.__TAURI__.window.getCurrentWindow();
+    const goingFullscreen = !(await win.isFullscreen());
+    win.setFullscreen(goingFullscreen);
+    document.body.style.height = goingFullscreen ? 'calc(100dvh - 1em)' : '';
+    document.body.style.maxHeight = goingFullscreen ? 'calc(100dvh - 1em)' : '';
+  }
+  else{
+    if(!!document.fullscreenElement){ document.exitFullscreen(); }
+    else{document.documentElement.requestFullscreen();}
+  }
+};
+</script>

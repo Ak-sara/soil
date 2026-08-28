@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Clock</title>
+  <style>
+    :root { color-scheme: dark; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding:
+        calc(env(safe-area-inset-top) + 24px)
+        calc(env(safe-area-inset-right) + 24px)
+        calc(env(safe-area-inset-bottom) + 24px)
+        calc(env(safe-area-inset-left) + 24px);
+      text-align: center;
+      font: 16px/1.4 -apple-system, Roboto, system-ui, sans-serif;
+      background: #0c0f14;
+      color: #dfe7f5;
+    }
+    #time {
+      font-size: 44px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+    #uptime { color: #7f8ca5; font-size: 13px; max-width: 300px; }
+    button {
+      margin-top: 18px;
+      appearance: none;
+      border: 0;
+      border-radius: 10px;
+      padding: 12px 22px;
+      font-weight: 600;
+      background: #3d7bd9;
+      color: #04122b;
+    }
+    button:active { transform: scale(.97); }
+  </style>
+</head>
+<body>
+  <div id="time">--:--:--</div>
+  <div id="uptime">uptime 0s</div>
+  <button onclick="window.close()">Close</button>
+
+  <script>
+    const timeEl = document.getElementById("time");
+    const upEl = document.getElementById("uptime");
+    const start = Date.now();
+    setInterval(() => {
+      timeEl.textContent = new Date().toTimeString().slice(0, 8);
+      const s = Math.floor((Date.now() - start) / 1000);
+      upEl.textContent =
+        "uptime " + s + "s — leave this Plant (back / 3-finger up) and return; it keeps counting";
+    }, 250);
+  </script>
+</body>
+</html>

@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Settings</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding:
+        calc(env(safe-area-inset-top) + 20px)
+        calc(env(safe-area-inset-right) + 16px)
+        calc(env(safe-area-inset-bottom) + 32px)
+        calc(env(safe-area-inset-left) + 16px);
+      font: 15px/1.5 -apple-system, Roboto, "Segoe UI", system-ui, sans-serif;
+      background: #0d0f0d;
+      color: #e8efe8;
+      max-width: 640px;
+    }
+    h1 { margin: 0 0 4px; font-size: 22px; }
+    .lead { margin: 0 0 20px; color: #7d897d; font-size: 13px; }
+    section {
+      background: #141814;
+      border: 1px solid #232823;
+      border-radius: 14px;
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+    section.off { opacity: .5; }
+    .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .row h2 { margin: 0; font-size: 15px; }
+    .sub { color: #7d897d; font-size: 12.5px; margin-top: 2px; }
+    label { display: block; font-size: 12px; color: #9fb09f; margin: 12px 0 4px; }
+    input {
+      width: 100%; padding: 9px 11px; font-size: 14px;
+      background: #0d0f0d; color: #e8efe8;
+      border: 1px solid #2b322b; border-radius: 9px;
+    }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    button {
+      appearance: none; border: 0; border-radius: 9px;
+      padding: 10px 16px; font-size: 14px; font-weight: 600;
+      background: #2b322b; color: #e8efe8; margin-top: 14px;
+    }
+    button:active { transform: scale(.98); }
+    .switch { position: relative; width: 46px; height: 27px; flex: none; }
+    .switch input { position: absolute; opacity: 0; inset: 0; margin: 0; }
+    .track {
+      position: absolute; inset: 0; border-radius: 999px;
+      background: #2b322b; transition: background .15s;
+    }
+    .track::after {
+      content: ""; position: absolute; top: 3px; left: 3px;
+      width: 21px; height: 21px; border-radius: 50%; background: #e8efe8;
+      transition: transform .15s;
+    }
+    .switch input:checked + .track { background: #4caf50; }
+    .switch input:checked + .track::after { transform: translateX(19px); }
+    .url {
+      margin-top: 12px; padding: 10px 12px;
+      background: #0d0f0d; border: 1px dashed #2b322b; border-radius: 9px;
+      font-size: 13px; color: #4caf50; word-break: break-all;
+    }
+    .status { font-size: 12.5px; margin-top: 8px; }
+    .status.on { color: #4caf50; }
+    .status.offline { color: #7d897d; }
+    code { background: #0d0f0d; padding: 1px 5px; border-radius: 5px; }
+  </style>
+</head>
+<body>
+  <h1>Settings</h1>
+  <p class="lead">Configure how this Soil is reachable from other devices.</p>
+
+  <section id="httpSection">
+    <div class="row">
+      <div>
+        <h2>Web server</h2>
+        <div class="sub">HTTP + WebDAV over the local network</div>
+      </div>
+      <label class="switch">
+        <input type="checkbox" id="httpToggle" />
+        <span class="track"></span>
+      </label>
+    </div>
+
+    <div class="grid2">
+      <div>
+        <label for="port">Port</label>
+        <input id="port" inputmode="numeric" value="8080" />
+      </div>
+      <div></div>
+    </div>
+    <div class="grid2">
+      <div>
+        <label for="user">Username <span style="color:#5c665c">(optional)</span></label>
+        <input id="user" autocomplete="off" />
+      </div>
+      <div>
+        <label for="pass">Password <span style="color:#5c665c">(optional)</span></label>
+        <input id="pass" type="password" autocomplete="off" />
+      </div>
+    </div>
+    <button id="apply">Apply</button>
+
+    <div class="status offline" id="httpStatus">stopped</div>
+    <div class="url" id="httpUrl" hidden></div>
+    <div class="sub" id="httpHint" hidden>
+      Mount this URL in Finder (Go → Connect to Server), Cyberduck, or a VS Code
+      WebDAV extension to edit Plants live. WebDAV: same URL.
+    </div>
+  </section>
+
+  <section class="off">
+    <div class="row">
+      <div>
+        <h2>SSH / SFTP</h2>
+        <div class="sub">Shell + file access — coming next</div>
+      </div>
+      <label class="switch"><input type="checkbox" disabled /><span class="track"></span></label>
+    </div>
+  </section>
+
+  <section class="off">
+    <div class="row">
+      <div>
+        <h2>Beacon</h2>
+        <div class="sub">Pairing channel for the desktop companion — planned</div>
+      </div>
+      <label class="switch"><input type="checkbox" disabled /><span class="track"></span></label>
+    </div>
+  </section>
+
+  <script>
+    // The editor manages this Plant's form state; don't let a webroot edit
+    // (or the status poll) wipe half-typed credentials.
+    window.Soil && window.Soil.hotReload(false);
+
+    const S = window.Soil && window.Soil.server;
+    const $ = (id) => document.getElementById(id);
+
+    // Read-only bits only — never touches the text inputs.
+    function paintStatus(st) {
+      const h = (st && st.httpd) || {};
+      $("httpToggle").checked = !!h.running;
+      const status = $("httpStatus");
+      status.textContent = h.running ? "running" : "stopped";
+      status.className = "status " + (h.running ? "on" : "offline");
+      const showUrl = h.running && h.url;
+      $("httpUrl").hidden = !showUrl;
+      $("httpHint").hidden = !showUrl;
+      if (showUrl) $("httpUrl").textContent = h.url + (h.hasPassword ? "  ·  auth on" : "");
+    }
+
+    // Fills the form — called once on load, and after Apply saves.
+    function loadForm(st) {
+      const h = (st && st.httpd) || {};
+      if (document.activeElement !== $("port")) $("port").value = h.port || 8080;
+      if (document.activeElement !== $("user")) $("user").value = h.user || "";
+    }
+
+    if (!S) {
+      $("httpStatus").textContent = "Soil bridge unavailable";
+    } else {
+      const st = S.status();
+      loadForm(st);
+      paintStatus(st);
+
+      $("httpToggle").addEventListener("change", (e) => {
+        paintStatus(e.target.checked ? S.start("httpd") : S.stop("httpd"));
+      });
+
+      $("apply").addEventListener("click", () => {
+        const port = parseInt($("port").value, 10);
+        const st = S.configure({
+          port: isNaN(port) ? undefined : port,
+          user: $("user").value,
+          password: $("pass").value,
+        });
+        loadForm(st);        // reflect the saved user
+        $("pass").value = ""; // don't keep the secret on screen after saving
+        paintStatus(st);
+      });
+
+      // Poll only the read-only status; leave the form alone.
+      setInterval(() => paintStatus(S.status()), 2000);
+    }
+  </script>
+</body>
+</html>

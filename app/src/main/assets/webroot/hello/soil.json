@@ -1,0 +1,6 @@
+{
+  "name": "Hello",
+  "version": "1.0.0",
+  "description": "Smoke test: secure context, crypto.subtle, window.close().",
+  "category": "demo"
+}

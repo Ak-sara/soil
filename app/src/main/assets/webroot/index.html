@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Soil</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body {
+        width:100dvw;
+        height:100dvh;
+      margin: 0;
+      padding:
+        calc(env(safe-area-inset-top) + 20px)
+        calc(env(safe-area-inset-right) + 16px)
+        calc(env(safe-area-inset-bottom) + 24px)
+        calc(env(safe-area-inset-left) + 16px);
+      font: 15px/1.5 -apple-system, Roboto, "Segoe UI", system-ui, sans-serif;
+      background: linear-gradient(rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.2));
+      color: #333;
+      -webkit-tap-highlight-color: transparent;
+
+      &::before {
+          content: "";
+          position: absolute;
+          top: 0; left: 0; right: 0; bottom: 0;
+          z-index: -1; /* Pushes the image behind your text */
+          /* Configure your image settings here */
+          background: url('bg.png') no-repeat right bottom / 200px 150px;
+          /* Adjust image transparency perfectly (0.0 = invisible, 1.0 = solid) */
+          opacity: 0.1;
+      }
+    }
+    header { padding: 20px 4px 16px; }
+    h1 { margin: 0; font-size: 22px; letter-spacing: .5px; }
+    h1 b { color: #4caf50; }
+    header p { margin: 4px 0 0; color: #666; font-size: 13px; }
+    .grid {
+      display: grid;
+      gap: 12px;
+      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    }
+    a.plant {
+      display: flex;
+      flex-direction: column;
+      text-decoration: none;
+      color: inherit;
+      background: #161a16;
+      border: 1px solid #232823;
+      border-radius: 14px;
+      overflow: hidden;
+      transition: border-color .15s, transform .1s;
+    }
+    a.plant:active { transform: scale(.97); border-color: #4caf50; }
+    .cover {
+      aspect-ratio: 16 / 10;
+      background: #1e241e center / cover no-repeat;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 34px;
+    }
+    .meta { padding: 10px 12px 12px; }
+    .name { font-weight: 600; }
+    .desc {
+      margin-top: 2px;
+      color: #7d897d;
+      font-size: 12.5px;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .empty { color: #7d897d; padding: 48px 8px; text-align: center; }
+    code { background: #161a16; padding: 1px 5px; border-radius: 5px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Soil<b>.</b></h1>
+    <p id="tagline">plants growing in this soil Live</p>
+  </header>
+  <p>Test</p>
+  <div id="root" class="grid"></div>
+
+  <script>
+    const root = document.getElementById("root");
+
+    function tile(p) {
+      const a = document.createElement("a");
+      a.className = "plant";
+      a.href = p.entry || p.id + "/";
+      a.target = "_blank";
+
+      const cover = document.createElement("div");
+      cover.className = "cover";
+      if (p.cover) cover.style.backgroundImage = `url("${p.cover}")`;
+      else cover.textContent = "🌱";
+
+      const meta = document.createElement("div");
+      meta.className = "meta";
+      const name = document.createElement("div");
+      name.className = "name";
+      name.textContent = p.name || p.id;
+      const desc = document.createElement("div");
+      desc.className = "desc";
+      desc.textContent = p.description || "";
+      meta.append(name, desc);
+
+      a.append(cover, meta);
+      return a;
+    }
+
+    function render(list) {
+      root.innerHTML = "";
+      if (!Array.isArray(list) || list.length === 0) {
+        root.className = "";
+        root.innerHTML =
+          '<div class="empty">No plants yet. Add a directory under <code>webroot/</code>.</div>';
+        return;
+      }
+      root.className = "grid";
+      for (const p of list) root.appendChild(tile(p));
+    }
+
+    try {
+      render(window.Soil ? window.Soil.listPlants() : []);
+    } catch (e) {
+      console.error(e);
+      render([]);
+    }
+  </script>
+</body>
+</html>

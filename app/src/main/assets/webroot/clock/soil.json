@@ -1,0 +1,6 @@
+{
+  "name": "Clock",
+  "version": "1.0.0",
+  "description": "Shows a Plant's JS keeps running while it is minimized.",
+  "category": "demo"
+}
