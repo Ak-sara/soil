@@ -10,15 +10,18 @@ import android.view.WindowManager
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
-import android.widget.FrameLayout
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import com.aksara.soil.server.ServerManager
-import com.aksara.soil.ui.ShellContainer
 import androidx.webkit.ServiceWorkerClientCompat
 import androidx.webkit.ServiceWorkerControllerCompat
 import androidx.webkit.WebViewFeature
+import com.aksara.soil.capability.PlantRepository
+import com.aksara.soil.capability.PlantResolver
+import com.aksara.soil.capability.WebRoot
+import com.aksara.soil.capability.WebRootWatcher
+import com.aksara.soil.capability.WebrootFs
+import com.aksara.soil.lan.ServerManager
 
 /**
  * Soil shell — Phase 0.
@@ -34,11 +37,8 @@ import androidx.webkit.WebViewFeature
 class MainActivity : Activity() {
 
     private lateinit var stack: WindowStack
-    private lateinit var container: ShellContainer
-    private var missionView: WebView? = null
+    private lateinit var mission: MissionControl
     private var watcher: WebRootWatcher? = null
-
-    private val missionVisible get() = missionView != null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -49,7 +49,10 @@ class MainActivity : Activity() {
         WebRoot.ensureSeeded(this)
         ServerManager.loadPrefs(applicationContext)
         ServerManager.restore(applicationContext) // re-start servers left on
-        val server = PlantServer(WebRoot.dir(this))
+
+        val webRoot = WebRoot.dir(this)
+        val resolver = PlantResolver(WebrootFs(webRoot), PlantRepository(webRoot))
+        val shim = assets.open("shim.js").bufferedReader().use { it.readText() }
 
         // Route service-worker fetches through the same resolver so SW-based
         // Plants (e.g. Hono in a service worker) work offline.
@@ -57,59 +60,28 @@ class MainActivity : Activity() {
             ServiceWorkerControllerCompat.getInstance().setServiceWorkerClient(
                 object : ServiceWorkerClientCompat() {
                     override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? =
-                        server.resolve(request.url)
+                        resolver.resolve(request.url)?.toWebResourceResponse()
                 },
             )
         }
 
-        container = ShellContainer(this).apply {
+        stack = WindowStack(this, resolver, webRoot, shim).apply {
             setBackgroundColor(Color.BLACK)
-            onThreeFingerSwipeUp = { toggleMissionControl() }
         }
-        setContentView(container)
+        mission = MissionControl(stack)
+        stack.onThreeFingerSwipeUp = { mission.toggle() }
+        stack.onStackChanged = { mission.onStackChanged() }
+        stack.onMissionDismiss = { mission.hide() }
+        stack.onMissionInvalidate = { mission.refreshOrHide() }
+        setContentView(stack)
 
-        stack = WindowStack(this, container, server)
-        stack.onStackChanged = { missionView?.bringToFront() }
-        stack.onMissionDismiss = { hideMissionControl() }
-        stack.onMissionInvalidate = {
-            if (stack.size() <= 1) {
-                hideMissionControl()
-            } else {
-                missionView?.evaluateJavascript("window.__soilMissionRefresh && window.__soilMissionRefresh()", null)
-            }
-        }
         stack.open("https://localhost/")
 
         // Hot reload: reload the visible Plant (or Mission Control) whenever the
         // webroot changes on disk (edits pushed over WebDAV / dev-sync.sh).
-        watcher = WebRootWatcher(WebRoot.dir(this)) {
-            if (missionView != null) missionView?.reload() else stack.reloadTopIfEnabled()
+        watcher = WebRootWatcher(webRoot) {
+            if (!mission.reloadIfVisible()) stack.reloadTopIfEnabled()
         }.also { it.start() }
-    }
-
-    /** Mission Control is just webroot/.mission/ rendered in a full-screen overlay WebView. */
-    private fun toggleMissionControl() {
-        if (missionVisible) {
-            hideMissionControl()
-            return
-        }
-        if (stack.size() <= 1) return // nothing to switch between
-        stack.snapshotTop()
-        val view = stack.newDetached("https://localhost/.mission/")
-        container.addView(
-            view,
-            FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT),
-        )
-        view.bringToFront()
-        missionView = view
-    }
-
-    private fun hideMissionControl() {
-        missionView?.let {
-            container.removeView(it)
-            it.destroy()
-        }
-        missionView = null
     }
 
     /**
@@ -160,7 +132,7 @@ class MainActivity : Activity() {
     override fun onBackPressed() {
         val top = stack.top()
         when {
-            missionVisible -> hideMissionControl()
+            mission.visible -> mission.hide()
             top != null && top.canGoBack() -> top.goBack()
             stack.closeTop() -> Unit
             else -> moveTaskToBack(true)

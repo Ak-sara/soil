@@ -5,97 +5,213 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Soil</title>
   <style>
-    :root { color-scheme: dark; }
+    :root { color-scheme: dark; --accent: #4caf50; }
     * { box-sizing: border-box; }
     body {
-        width:100dvw;
-        height:100dvh;
-      margin: 0;
-      padding:
-        calc(env(safe-area-inset-top) + 20px)
-        calc(env(safe-area-inset-right) + 16px)
-        calc(env(safe-area-inset-bottom) + 24px)
-        calc(env(safe-area-inset-left) + 16px);
+      margin: 0; padding: 1em;
+      display: flex; flex-direction: column;
       font: 15px/1.5 -apple-system, Roboto, "Segoe UI", system-ui, sans-serif;
-      background: linear-gradient(rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.2));
-      color: #333;
+      color: #DDD;
       -webkit-tap-highlight-color: transparent;
+      width: 100dvw; height: 100dvh;
+      background: #000;
+    }
+    body::before {
+      content: ""; z-index: -1; opacity: .6;
+      background: url('bg.jpg') no-repeat center / cover;
+      position: fixed; inset: 0;
+    }
 
-      &::before {
-          content: "";
-          position: absolute;
-          top: 0; left: 0; right: 0; bottom: 0;
-          z-index: -1; /* Pushes the image behind your text */
-          /* Configure your image settings here */
-          background: url('bg.png') no-repeat right bottom / 200px 150px;
-          /* Adjust image transparency perfectly (0.0 = invisible, 1.0 = solid) */
-          opacity: 0.1;
-      }
-    }
-    header { padding: 20px 4px 16px; }
-    h1 { margin: 0; font-size: 22px; letter-spacing: .5px; }
-    h1 b { color: #4caf50; }
-    header p { margin: 4px 0 0; color: #666; font-size: 13px; }
-    .grid {
+    header {
+      flex: none;
       display: grid;
-      gap: 12px;
-      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-    }
-    a.plant {
-      display: flex;
-      flex-direction: column;
-      text-decoration: none;
-      color: inherit;
-      background: #161a16;
-      border: 1px solid #232823;
-      border-radius: 14px;
-      overflow: hidden;
-      transition: border-color .15s, transform .1s;
-    }
-    a.plant:active { transform: scale(.97); border-color: #4caf50; }
-    .cover {
-      aspect-ratio: 16 / 10;
-      background: #1e241e center / cover no-repeat;
-      display: flex;
+      grid-template-areas: "title actions" "subtitle actions";
+      grid-template-columns: 1fr auto;
       align-items: center;
-      justify-content: center;
-      font-size: 34px;
     }
-    .meta { padding: 10px 12px 12px; }
+    h1 { grid-area: title; margin: 0; font-size: 22px; letter-spacing: .5px; }
+    h1 b { color: var(--accent); }
+    #tagline { grid-area: subtitle; margin: 4px 0 0; color: #666; font-size: 13px; }
+
+    .views { grid-area: actions; display: flex; gap: 8px; }
+    .views button {
+      appearance: none; cursor: pointer;
+      width: 40px; height: 40px; border-radius: 12px;
+      border: 1px solid #2a2f2a; background: rgba(0,0,0,.35);
+      font-size: 18px; line-height: 1; color: #9aa;
+      transition: color .15s, border-color .15s, background .15s;
+    }
+    .views button[aria-pressed="true"] {
+      color: var(--accent); border-color: var(--accent);
+      background: rgba(76,175,80,.12);
+    }
+
+    /* ---- stage: scroll area + pagination dots ----------------------- */
+    #stage { flex: 1; min-height: 0; display: flex; margin-top: 14px; }
+    #root { flex: 1; min-width: 0; min-height: 0; }
+    body[data-view] #root.is-empty { display: block; overflow: visible; }
+    .empty { color: #7d897d; padding: 48px 8px; text-align: center; }
+    code { background: rgba(0,0,0,.3); padding: 1px 5px; border-radius: 5px; }
+
+    .plant { text-decoration: none; color: inherit; outline: none; }
+    .cover { display: grid; place-items: center; font-size: 34px; }
     .name { font-weight: 600; }
-    .desc {
-      margin-top: 2px;
-      color: #7d897d;
-      font-size: 12.5px;
-      display: -webkit-box;
-      -webkit-line-clamp: 2;
-      -webkit-box-orient: vertical;
+    .desc { color: #7d897d; }
+
+    /* ---- bubble mode: paged 4x2 grid, snap per page (PS Vita) ------ */
+    body[data-view="bubble"] #stage { flex-direction: row; }
+    body[data-view="bubble"] #root {
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      scroll-snap-type: y mandatory;
+    }
+    .page {
+      height: 100%;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      grid-template-rows: repeat(2, 1fr);
+      gap: 2% 4%;
+      padding: 10px 4px;
+      place-items: center;
+      scroll-snap-align: start;
+      scroll-snap-stop: always;
+    }
+    body[data-view="bubble"] .plant {
+      display: flex; flex-direction: column; align-items: center; gap: 8px;
+      width: 100%; max-width: 150px;
+    }
+    body[data-view="bubble"] .cover {
+      width: 100%; max-width: 120px; aspect-ratio: 1; border-radius: 50%;
+      border: 1px solid #232823;
+      transition: transform .12s ease, border-color .15s, box-shadow .15s;
+    }
+    body[data-view="bubble"] .plant:active .cover,
+    body[data-view="bubble"] .plant:focus-visible .cover {
+      transform: scale(.93);
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(76,175,80,.28);
+    }
+    body[data-view="bubble"] .name {
+      font-size: 12.5px; text-align: center; max-width: 100%;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    body[data-view="bubble"] .desc { display: none; }
+
+    /* ---- pagination dots ----------------------------------------- */
+    #dots { flex: none; display: flex; gap: 9px; }
+    #dots:empty { display: none; }
+    body[data-view="bubble"] #dots { flex-direction: column; justify-content: center; padding-left: 12px; }
+    body[data-view="film"]   #dots { flex-direction: row;    justify-content: center; padding-top: 12px; }
+    .dot {
+      width: 7px; height: 7px; padding: 0; border: 0; border-radius: 50%;
+      background: #39413a; cursor: pointer;
+      transition: transform .2s, background .2s;
+    }
+    .dot[aria-current="true"] { background: var(--accent); transform: scale(1.6); }
+
+    /* ---- film mode: one full-screen card per page, looping -------- */
+    body[data-view="film"] #stage { flex-direction: column; }
+    body[data-view="film"] #root {
+      display: flex;
+      overflow-x: auto; overscroll-behavior-x: contain;
+      scroll-snap-type: x mandatory;
+    }
+    body[data-view="film"] .plant {
+      flex: 0 0 100%;
+      height: 100%;
+      scroll-snap-align: start;
+      scroll-snap-stop: always;
+      display: flex; align-items: center;
+      gap: min(6vw, 44px);
+      padding: 4vh min(6vw, 44px);
+    }
+    @media (orientation: portrait) {
+      body[data-view="film"] .plant { flex-direction: column-reverse; }
+    }
+    body[data-view="film"] .cover {
+      flex: 0 0 42%; aspect-ratio: 1;
+      transition: transform .15s ease, border-color .15s;
+    }
+    body[data-view="film"] .plant:active .cover,
+    body[data-view="film"] .plant:focus-visible .cover { transform: scale(.98); border-color: var(--accent); }
+    body[data-view="film"] .meta {
+      flex: 1; min-width: 0; display: flex; flex-direction: column;
+      justify-content: center; align-self: start;
+    }
+    body[data-view="film"] .name { font-size: clamp(20px, 4.5vw, 34px); }
+    body[data-view="film"] .desc {
+      margin-top: 12px; font-size: clamp(13px, 1.9vw, 16px);
+      display: -webkit-box; -webkit-line-clamp: 8; -webkit-box-orient: vertical;
       overflow: hidden;
     }
-    .empty { color: #7d897d; padding: 48px 8px; text-align: center; }
-    code { background: #161a16; padding: 1px 5px; border-radius: 5px; }
   </style>
 </head>
 <body>
   <header>
     <h1>Soil<b>.</b></h1>
-    <p id="tagline">plants growing in this soil Live</p>
+    <p id="tagline">plants growing in this soil</p>
+    <div class="views">
+      <button id="viewBubble" type="button" title="Bubble grid" aria-pressed="true">🫧</button>
+      <button id="viewFilm" type="button" title="Card carousel" aria-pressed="false">🎞️</button>
+    </div>
   </header>
-  <p>Test</p>
-  <div id="root" class="grid"></div>
+
+  <div id="stage">
+    <div id="root"></div>
+    <div id="dots" aria-hidden="true"></div>
+  </div>
 
   <script>
     const root = document.getElementById("root");
+    const dots = document.getElementById("dots");
+    const buttons = { bubble: document.getElementById("viewBubble"), film: document.getElementById("viewFilm") };
+    const VIEWS = ["bubble", "film"];
+    const PAGE = 8, COLS = 4;                 // bubble: 4 x 2 per page
 
-    function tile(p) {
+    const state = { list: [], pages: 0, setW: 0, base: 0, wrapping: false };
+
+    let view = "bubble";
+    try {
+      const saved = localStorage.getItem("soil.view");
+      if (VIEWS.includes(saved)) view = saved;
+    } catch (e) { /* storage disabled */ }
+    document.body.dataset.view = view;   // set early so #stage direction is right before first paint
+
+    function persist() { try { localStorage.setItem("soil.view", view); } catch (e) { /* ignore */ } }
+
+    function addDots(n, current, go) {
+      if (n <= 1) return;
+      for (let i = 0; i < n; i++) {
+        const d = document.createElement("button");
+        d.className = "dot";
+        d.type = "button";
+        d.setAttribute("aria-label", "Page " + (i + 1));
+        if (i === current) d.setAttribute("aria-current", "true");
+        d.addEventListener("click", () => go(i));
+        dots.appendChild(d);
+      }
+    }
+
+    // Scroll to real card `i`, choosing the nearest of the three copies.
+    function scrollToCard(i) {
+      const W = root.clientWidth;
+      const setW = state.setW || state.list.length * W;
+      let target = state.base + i * W;
+      while (target < root.scrollLeft - setW / 2) target += setW;
+      while (target > root.scrollLeft + setW / 2) target -= setW;
+      root.scrollTo({ left: target, behavior: "smooth" });
+    }
+
+    function makeTile(p, clone) {
       const a = document.createElement("a");
       a.className = "plant";
       a.href = p.entry || p.id + "/";
       a.target = "_blank";
+      if (clone) { a.dataset.clone = "1"; a.tabIndex = -1; a.setAttribute("aria-hidden", "true"); }
 
       const cover = document.createElement("div");
       cover.className = "cover";
-      if (p.cover) cover.style.backgroundImage = `url("${p.cover}")`;
+      if (p.cover) cover.style.background = `url("${p.cover}") no-repeat center / cover`;
       else cover.textContent = "🌱";
 
       const meta = document.createElement("div");
@@ -112,24 +228,130 @@
       return a;
     }
 
-    function render(list) {
+    function layout() {
       root.innerHTML = "";
-      if (!Array.isArray(list) || list.length === 0) {
-        root.className = "";
+      dots.innerHTML = "";
+      document.body.dataset.view = view;   // the only mode switch — CSS keys off body[data-view]
+      for (const k of VIEWS) buttons[k].setAttribute("aria-pressed", String(k === view));
+      persist();
+
+      const list = state.list;
+      const empty = list.length === 0;
+      root.classList.toggle("is-empty", empty);
+      if (empty) {
         root.innerHTML =
           '<div class="empty">No plants yet. Add a directory under <code>webroot/</code>.</div>';
         return;
       }
-      root.className = "grid";
-      for (const p of list) root.appendChild(tile(p));
+
+      if (view === "bubble") {
+        state.pages = Math.ceil(list.length / PAGE);
+        for (let i = 0; i < state.pages; i++) {
+          const page = document.createElement("div");
+          page.className = "page";
+          for (const p of list.slice(i * PAGE, i * PAGE + PAGE)) page.appendChild(makeTile(p, false));
+          root.appendChild(page);
+        }
+        addDots(state.pages, 0, (i) =>
+          root.scrollTo({ top: i * root.clientHeight, behavior: "smooth" }));
+      } else {
+        // film: three copies so scrolling loops seamlessly in both directions
+        for (const clone of [true, false, true]) {
+          for (const p of list) root.appendChild(makeTile(p, clone));
+        }
+        requestAnimationFrame(() => {
+          const cards = root.children;
+          if (cards.length <= list.length) return;
+          state.setW = cards[list.length].offsetLeft - cards[0].offsetLeft;
+          state.base = cards[list.length].offsetLeft;
+          root.scrollLeft = state.base;
+        });
+        addDots(list.length, 0, scrollToCard);
+      }
     }
 
-    try {
-      render(window.Soil ? window.Soil.listPlants() : []);
-    } catch (e) {
-      console.error(e);
-      render([]);
+    function render(list) {
+      state.list = Array.isArray(list) ? list : [];
+      layout();
     }
+
+    for (const k of VIEWS) {
+      buttons[k].addEventListener("click", () => { view = k; layout(); });
+    }
+
+    // Track the active dot (bubble) / keep the loop seamless (film).
+    let rafPending = false;
+    root.addEventListener("scroll", () => {
+      if (rafPending) return;
+      rafPending = true;
+      requestAnimationFrame(() => {
+        rafPending = false;
+        if (view === "bubble" && state.pages > 1) {
+          const p = Math.round(root.scrollTop / root.clientHeight);
+          [...dots.children].forEach((d, i) =>
+            i === p ? d.setAttribute("aria-current", "true") : d.removeAttribute("aria-current"));
+        } else if (view === "film" && state.setW) {
+          const w = state.setW, b = state.base;
+          if (!state.wrapping) {
+            if (root.scrollLeft < b - w * 0.5) { state.wrapping = true; root.scrollLeft += w; state.wrapping = false; }
+            else if (root.scrollLeft > b + w * 0.5) { state.wrapping = true; root.scrollLeft -= w; state.wrapping = false; }
+          }
+          const n = state.list.length;
+          const idx = ((Math.round(root.scrollLeft / root.clientWidth) % n) + n) % n;
+          [...dots.children].forEach((d, i) =>
+            i === idx ? d.setAttribute("aria-current", "true") : d.removeAttribute("aria-current"));
+        }
+      });
+    });
+
+    // Console-style keyboard nav.
+    document.addEventListener("keydown", (e) => {
+      if (!["ArrowRight", "ArrowLeft", "ArrowUp", "ArrowDown", "Enter"].includes(e.key)) return;
+      if (state.list.length === 0) return;
+
+      if (view === "film") {
+        if (e.key === "Enter") { document.activeElement?.closest?.(".plant")?.click(); return; }
+        if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+          e.preventDefault();
+          root.scrollBy({ left: e.key === "ArrowRight" ? root.clientWidth : -root.clientWidth, behavior: "smooth" });
+        }
+        return;
+      }
+
+      const tiles = [...root.querySelectorAll(".plant")];
+      if (!tiles.length) return;
+      const cur = document.activeElement?.closest?.(".plant") ?? null;
+      if (e.key === "Enter") { cur?.click(); return; }
+      e.preventDefault();
+
+      let i = tiles.indexOf(cur);
+      if (i === -1) {
+        tiles[0].focus({ preventScroll: true });
+        tiles[0].scrollIntoView({ block: "nearest" });
+        return;
+      }
+      if (e.key === "ArrowRight") i++;
+      else if (e.key === "ArrowLeft") i--;
+      else if (e.key === "ArrowDown") i += COLS;
+      else if (e.key === "ArrowUp") i -= COLS;
+      i = Math.max(0, Math.min(tiles.length - 1, i));
+      tiles[i].focus({ preventScroll: true });
+      tiles[i].scrollIntoView({ block: "nearest", behavior: "smooth" });
+    });
+
+    let resizeT;
+    window.addEventListener("resize", () => {
+      clearTimeout(resizeT);
+      resizeT = setTimeout(layout, 150);
+    });
+
+    // Plain fetch — works in-app (https://localhost) and over the LAN server.
+    fetch("/_api/plants")
+      .then((r) => (r.ok ? r.json() : []))
+      .then(render)
+      .catch((e) => { console.error(e); render([]); });
+
+    window.Soil && window.Soil.pullToRefresh(false)
   </script>
 </body>
 </html>

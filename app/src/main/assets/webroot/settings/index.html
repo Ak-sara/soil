@@ -8,19 +8,36 @@
     :root { color-scheme: dark; }
     * { box-sizing: border-box; }
     body {
-      margin: 0;
-      padding:
-        calc(env(safe-area-inset-top) + 20px)
-        calc(env(safe-area-inset-right) + 16px)
-        calc(env(safe-area-inset-bottom) + 32px)
-        calc(env(safe-area-inset-left) + 16px);
+      margin: 0;padding:1em;
       font: 15px/1.5 -apple-system, Roboto, "Segoe UI", system-ui, sans-serif;
       background: #0d0f0d;
       color: #e8efe8;
-      max-width: 640px;
+      display:grid;gap:1em;align-items: center;
+      grid-template-areas: "head head" "lead lead" "left info";
     }
+    @media(orientation: portrait){
+        body{
+             grid-template-areas: "head" "lead" "info" "left";
+        }
+    }
+    #left{grid-area:left;}
+    #info{grid-area:info; justify-self: center;align-self: start;}
+    
+    .card {
+      background: #191f19;
+      border: 1px solid #263026;
+      border-radius: 12px;
+      padding: 14px 16px;
+      font-size: 13px;
+      line-height: 1.7;
+      color: #9fb09f;
+      max-width: 360px;
+      word-break: break-all;
+    }
+    .ok { color: #4caf50; }
+    .bad { color: #e0645b; }
     h1 { margin: 0 0 4px; font-size: 22px; }
-    .lead { margin: 0 0 20px; color: #7d897d; font-size: 13px; }
+    .lead { grid-area:lead;margin: 0 0 20px; color: #7d897d; font-size: 13px; }
     section {
       background: #141814;
       border: 1px solid #232823;
@@ -72,7 +89,7 @@
 <body>
   <h1>Settings</h1>
   <p class="lead">Configure how this Soil is reachable from other devices.</p>
-
+  <div id="left">
   <section id="httpSection">
     <div class="row">
       <div>
@@ -131,7 +148,9 @@
       <label class="switch"><input type="checkbox" disabled /><span class="track"></span></label>
     </div>
   </section>
-
+  </div>
+  <div class="card" id="info">checking runtime…</div>
+  
   <script>
     // The editor manages this Plant's form state; don't let a webroot edit
     // (or the status poll) wipe half-typed credentials.
@@ -186,6 +205,43 @@
       // Poll only the read-only status; leave the form alone.
       setInterval(() => paintStatus(S.status()), 2000);
     }
+
+    
+    const el = document.getElementById("info");
+    (async () => {
+      const lines = [];
+      lines.push("origin: " + location.origin);
+      lines.push(
+        "secure context: <b class='" +
+          (isSecureContext ? "ok" : "bad") +
+          "'>" + isSecureContext + "</b>"
+      );
+      try {
+        const buf = await crypto.subtle.digest(
+          "SHA-256",
+          new TextEncoder().encode("soil")
+        );
+        const hex = [...new Uint8Array(buf)]
+          .map((b) => b.toString(16).padStart(2, "0"))
+          .join("");
+        lines.push("crypto.subtle: <span class='ok'>" + hex.slice(0, 16) + "…</span>");
+      } catch (e) {
+        lines.push("crypto.subtle: <span class='bad'>" + e + "</span>");
+      }
+      lines.push(
+        "serviceWorker API: " +
+          ("serviceWorker" in navigator
+            ? "<span class='ok'>present</span>"
+            : "<span class='bad'>absent</span>")
+      );
+      lines.push(
+        "window.Soil: " +
+          (window.Soil
+            ? "<span class='ok'>v" + window.Soil.version() + "</span>"
+            : "<span class='bad'>missing</span>")
+      );
+      el.innerHTML = lines.join("<br>");
+    })();
   </script>
 </body>
 </html>

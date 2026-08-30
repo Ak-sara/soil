@@ -1,4 +1,4 @@
-package com.aksara.soil
+package com.aksara.soil.capability
 
 import android.content.Context
 import android.content.res.AssetManager

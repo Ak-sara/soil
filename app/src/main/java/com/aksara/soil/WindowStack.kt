@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.util.Base64
+import android.view.MotionEvent
 import android.view.View
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -13,25 +14,43 @@ import android.widget.FrameLayout
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
-import com.aksara.soil.ui.ShellContainer
+import com.aksara.soil.bridge.SoilBridge
+import com.aksara.soil.capability.PlantResolver
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.io.File
+import kotlin.math.abs
 
 /**
- * Stack of full-screen windows. Index 0 is the launcher and is never closed.
- * Only the top window is visible; the rest stay attached (and their JS keeps
- * running) so returning to a Plant resumes its exact state. Each window is a
- * WebView wrapped in a SwipeRefreshLayout for pull-to-reload.
+ * The screen's root view AND the ordered stack of full-screen windows.
+ *
+ * A `FrameLayout` that WebViews are added straight into. Index 0 is the launcher
+ * and is never closed. Only the top window is visible; the rest stay attached (and
+ * their JS keeps running) so returning to a Plant resumes its exact state. Each
+ * window is a WebView wrapped in a SwipeRefreshLayout for pull-to-reload.
+ *
+ * It also claims any 3-finger gesture before the WebViews can see it (so 3 fingers
+ * never pinch-zoom) and fires [onThreeFingerSwipeUp] on an upward drag — the
+ * Mission Control trigger.
  */
 class WindowStack(
     private val activity: Activity,
-    private val container: ShellContainer,
-    private val server: PlantServer,
-) {
+    private val resolver: PlantResolver,
+    private val webRoot: File,
+    private val shim: String,
+) : FrameLayout(activity) {
+
     private class Win(val id: Int, val host: SwipeRefreshLayout, val web: WebView) {
         var snapshot: Bitmap? = null
         var hotReload = true
+
+        /**
+         * Cached on the UI thread in onPageFinished. missionJson() runs on a
+         * WebView binder thread and must NOT touch web.title / web.url there
+         * (Android throws "WebView method called on wrong thread").
+         */
+        var title: String = "…"
     }
 
     private val windows = ArrayList<Win>()
@@ -45,6 +64,9 @@ class WindowStack(
 
     /** Window list changed while Mission Control is open (a card was closed). */
     var onMissionInvalidate: (() -> Unit)? = null
+
+    /** Three fingers dragged upward — open Mission Control. */
+    var onThreeFingerSwipeUp: (() -> Unit)? = null
 
     fun size(): Int = windows.size
 
@@ -72,7 +94,7 @@ class WindowStack(
 
     fun destroyAll() {
         windows.forEach {
-            container.removeView(it.host)
+            removeView(it.host)
             it.web.destroyCleanly()
             it.snapshot?.recycle()
         }
@@ -98,20 +120,26 @@ class WindowStack(
         windows.lastOrNull()?.let { it.snapshot = capture(it.web) ?: it.snapshot }
     }
 
-    /** `[{id, title, thumb}]` newest first; thumb is a JPEG data URI or null. */
-    fun missionJson(): String {
+    /**
+     * `[{id, title, thumb}]` newest first; thumb is a JPEG data URI or null.
+     * Called from a WebView binder thread (window.Soil.mission.data) — only
+     * reads cached fields, never live WebView state.
+     */
+    fun missionJson(): String = try {
         val arr = JSONArray()
         windows.asReversed().forEach { win ->
             arr.put(
                 JSONObject().apply {
                     put("id", win.id)
-                    put("title", titleOf(win))
+                    put("title", win.title)
                     put("thumb", win.snapshot?.let { dataUri(it) } ?: JSONObject.NULL)
                     put("isLauncher", windows.indexOf(win) == 0)
                 },
             )
         }
-        return arr.toString()
+        arr.toString()
+    } catch (_: Exception) {
+        "[]"
     }
 
     fun selectById(id: Int) {
@@ -130,10 +158,13 @@ class WindowStack(
 
     // --- internals -----------------------------------------------------
 
-    private fun titleOf(win: Win): String =
-        win.web.title?.takeIf { it.isNotBlank() && !it.startsWith("http") }
-            ?: win.web.url?.removePrefix("https://localhost/")?.trim('/')?.ifEmpty { "launcher" }
+    /** Refresh a window's cached title. Called on the UI thread from onPageFinished. */
+    private fun captureTitle(view: WebView) {
+        val win = windows.firstOrNull { it.web === view } ?: return
+        win.title = view.title?.takeIf { it.isNotBlank() && !it.startsWith("http") }
+            ?: view.url?.removePrefix("https://localhost/")?.trim('/')?.ifEmpty { "launcher" }
             ?: "plant"
+    }
 
     private fun newWindow(): WebView {
         snapshotTop()
@@ -145,7 +176,7 @@ class WindowStack(
             addView(web, FrameLayout.LayoutParams(MATCH, MATCH))
             setOnRefreshListener { web.reload() }
         }
-        container.addView(host, FrameLayout.LayoutParams(MATCH, MATCH))
+        addView(host, FrameLayout.LayoutParams(MATCH, MATCH))
         windows.add(Win(nextId++, host, web))
         applyVisibility()
         return web
@@ -153,7 +184,7 @@ class WindowStack(
 
     private fun remove(win: Win) {
         windows.remove(win)
-        container.removeView(win.host)
+        removeView(win.host)
         win.web.destroyCleanly()
         win.snapshot?.recycle()
         win.snapshot = null
@@ -214,14 +245,62 @@ class WindowStack(
             cacheMode = WebSettings.LOAD_DEFAULT
             userAgentString = "$userAgentString Soil/${BuildConfig.VERSION_NAME}"
         }
-        view.webViewClient = SoilWebViewClient(server) { finished -> stopRefresh(finished) }
+        view.webViewClient = SoilWebViewClient(resolver, shim) { finished ->
+            stopRefresh(finished)
+            captureTitle(finished)
+        }
         view.webChromeClient = SoilChromeClient(this)
-        view.addJavascriptInterface(SoilBridge(activity, this, server.webRoot, view), "SoilNative")
+        view.addJavascriptInterface(SoilBridge(activity, this, webRoot, view), "SoilNative")
 
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-            WebViewCompat.addDocumentStartJavaScript(view, SOIL_SHIM, setOf("*"))
+            WebViewCompat.addDocumentStartJavaScript(view, shim, setOf("*"))
         }
         return view
+    }
+
+    // --- 3-finger gesture (was ShellContainer) --------------------------
+
+    private var tracking = false
+    private var fired = false
+    private var startX = 0f
+    private var startY = 0f
+    private val threshold = 90f * resources.displayMetrics.density
+
+    override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.actionMasked == MotionEvent.ACTION_POINTER_DOWN && ev.pointerCount == 3) {
+            tracking = true
+            fired = false
+            startX = avg(ev, true)
+            startY = avg(ev, false)
+            return true // steal it from the children; no zoom
+        }
+        return false
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(ev: MotionEvent): Boolean {
+        if (!tracking) return false
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_MOVE -> {
+                if (!fired && ev.pointerCount >= 3) {
+                    val dy = startY - avg(ev, false) // upward = positive
+                    val dx = abs(avg(ev, true) - startX)
+                    if (dy > threshold && dy > dx) {
+                        fired = true
+                        onThreeFingerSwipeUp?.invoke()
+                    }
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> tracking = false
+            MotionEvent.ACTION_POINTER_UP -> if (ev.pointerCount <= 2) tracking = false
+        }
+        return true
+    }
+
+    private fun avg(ev: MotionEvent, x: Boolean): Float {
+        var sum = 0f
+        for (i in 0 until ev.pointerCount) sum += if (x) ev.getX(i) else ev.getY(i)
+        return sum / ev.pointerCount
     }
 
     private companion object {

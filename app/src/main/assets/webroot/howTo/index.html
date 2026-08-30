@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Intro on Plant</title>
+  <style>
+    :root { color-scheme: dark; }
+    body {
+      margin: 0;
+      padding:1em;
+      font: 16px/1.5 -apple-system, Roboto, system-ui, sans-serif;
+      background: #101410;
+      color: #e8efe8;
+      display: grid;
+      grid-template-rows: 1fr auto;
+      height: calc(100vh - 2em);
+    }
+    main{
+        overflow: scroll;
+    }
+    h1 { margin: 0; font-size: 26px; }
+    button {
+      appearance: none;
+      border: 0;
+      border-radius: 10px;
+      padding: 12px 22px;
+      font-size: 15px;
+      font-weight: 600;
+      background: #4caf50;
+      color: #06210b;
+    }
+    button:active { transform: scale(.97); }
+    pre{text-align: initial;background: #222;}
+    .head{display:flex; flex-direction: row;justify-content: space-between;}
+  </style>
+</head>
+<body>
+    <div class="head">
+        <div>
+        <h1>Some Intro</h1>
+        </div>
+        <button onclick="window.close()">Close · window.close()</button>
+    </div>
+    <main>
+  <p>Normally we like to open dir in laptop file editor, code, and save it, but many of these editor still not having extension to open webdav, so we had still need to download content of soil internal storage, and use .sh script to upload it back to soil internal storage. use: </p>
+  <pre><code>
+       ./dev-sync.sh [phone ip address]:8080
+  </code></pre>
+  <p>Currently sync dir content is not created, so do this to make it:</p>
+  <pre><code>
+      for d in 1945 adventurer audio calculator calendar dbadmin qrcode; do
+        curl -s -o /dev/null -w "MKCOL %{http_code} $d\n" -X MKCOL "http://192.168.1.5:8080/$d"
+      done
+  </code></pre>
+
+  <p>Available API:</p>
+  <pre><code>
+      GET /_api/plants                    -> [{id,name,description,category,version,entry,cover,hasReadme}]
+      GET /_api/fs/list?path=hello        -> [{name,dir,size,mtime}]
+      GET /_api/fs/stat?path=hello        -> {exists,dir,size,mtime}
+      GET /_api/fs/exists?path=hello      -> {exists:bool}
+      GET /_api/fs/read?path=hello/x.txt  -> the file bytes (Content-Type from the extension)
+  </code></pre>
+    </main>  
+  <script>
+  </script>
+</body>
+</html>

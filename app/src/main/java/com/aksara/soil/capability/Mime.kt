@@ -1,4 +1,4 @@
-package com.aksara.soil.util
+package com.aksara.soil.capability
 
 /** Extension -> MIME type. Shared by the in-WebView interceptor and the LAN HTTP server. */
 object Mime {

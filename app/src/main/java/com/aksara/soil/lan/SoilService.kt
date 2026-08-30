@@ -1,4 +1,4 @@
-package com.aksara.soil.server
+package com.aksara.soil.lan
 
 import android.app.Notification
 import android.app.NotificationChannel

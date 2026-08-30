@@ -1,7 +1,11 @@
-package com.aksara.soil.server
+package com.aksara.soil.lan
 
 import android.util.Base64
-import com.aksara.soil.util.Mime
+import com.aksara.soil.capability.Mime
+import com.aksara.soil.capability.PlantRepository
+import com.aksara.soil.capability.Resolution
+import com.aksara.soil.capability.SoilApi
+import com.aksara.soil.capability.WebrootFs
 import fi.iki.elonen.NanoHTTPD
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -29,7 +33,9 @@ class HttpServer(
     private val authPassword: String?,
 ) : NanoHTTPD("0.0.0.0", port) {
 
-    private val root: File = webRoot.canonicalFile
+    private val fs = WebrootFs(webRoot)
+    private val root: File = fs.root
+    private val api = SoilApi(fs, PlantRepository(fs.root))
 
     private fun httpDate(time: Long): String =
         SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss 'GMT'", Locale.US)
@@ -40,6 +46,12 @@ class HttpServer(
         if (!authorized(session)) {
             newFixedLengthResponse(Response.Status.UNAUTHORIZED, MIME_PLAINTEXT, "Authentication required")
                 .apply { addHeader("WWW-Authenticate", "Basic realm=\"Soil\"") }
+        } else if (session.uri == "/_api" || session.uri.startsWith("/_api/")) {
+            if (session.method?.name != "GET") {
+                newFixedLengthResponse(Response.Status.METHOD_NOT_ALLOWED, MIME_PLAINTEXT, "GET only")
+            } else {
+                api.handle(session.uri.removePrefix("/_api")) { session.parameters[it]?.firstOrNull() }.toNano()
+            }
         } else {
             val target = resolve(session.uri)
             if (target == null) {
@@ -68,6 +80,14 @@ class HttpServer(
 
     // --- helpers ---------------------------------------------------------------
 
+    /** Adapt a [Resolution] (from [SoilApi]) to a NanoHTTPD response. */
+    private fun Resolution.toNano(): Response {
+        val st = Response.Status.lookup(status) ?: Response.Status.OK
+        return newFixedLengthResponse(st, mime, open(), length).also { r ->
+            headers.forEach { (k, v) -> r.addHeader(k, v) }
+        }
+    }
+
     private fun authorized(session: IHTTPSession): Boolean {
         if (authPassword.isNullOrEmpty()) return true
         val header = session.headers["authorization"] ?: return false
@@ -83,12 +103,8 @@ class HttpServer(
     }
 
     /** Map a request path to a file inside the webroot, or null on traversal. */
-    private fun resolve(uri: String): File? {
-        val rel = URLDecoder.decode(uri, "UTF-8").trimStart('/')
-        val file = File(root, rel).canonicalFile
-        if (file != root && !file.path.startsWith(root.path + File.separator)) return null
-        return file
-    }
+    private fun resolve(uri: String): File? =
+        fs.resolve(URLDecoder.decode(uri, "UTF-8"))
 
     private fun hrefOf(file: File): String {
         val rel = file.path.removePrefix(root.path).replace(File.separatorChar, '/')
