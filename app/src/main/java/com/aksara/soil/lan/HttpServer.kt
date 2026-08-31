@@ -50,7 +50,9 @@ class HttpServer(
             if (session.method?.name != "GET") {
                 newFixedLengthResponse(Response.Status.METHOD_NOT_ALLOWED, MIME_PLAINTEXT, "GET only")
             } else {
-                api.handle(session.uri.removePrefix("/_api")) { session.parameters[it]?.firstOrNull() }.toNano()
+                api.handle(session.uri.removePrefix("/_api"), allowProxy = false) {
+                    session.parameters[it]?.firstOrNull()
+                }.toNano()
             }
         } else {
             val target = resolve(session.uri)
@@ -83,9 +85,13 @@ class HttpServer(
     /** Adapt a [Resolution] (from [SoilApi]) to a NanoHTTPD response. */
     private fun Resolution.toNano(): Response {
         val st = Response.Status.lookup(status) ?: Response.Status.OK
-        return newFixedLengthResponse(st, mime, open(), length).also { r ->
-            headers.forEach { (k, v) -> r.addHeader(k, v) }
+        val resp = if (length >= 0) {
+            newFixedLengthResponse(st, mime, open(), length)
+        } else {
+            newChunkedResponse(st, mime, open())
         }
+        headers.forEach { (k, v) -> resp.addHeader(k, v) }
+        return resp
     }
 
     private fun authorized(session: IHTTPSession): Boolean {

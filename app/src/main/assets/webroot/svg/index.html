@@ -1,0 +1,1714 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SVG Maker</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="svgIcon.css"/>
+</head>
+<style>
+:root{
+    --hlight:#F93;
+    --hlight2:cyan;
+}
+*{margin:0;padding: 0;}
+body{
+    padding:.5em; gap:.5em;
+    width:calc(100dvw - 1em);height:calc(100dvh - 1em);
+    max-height:calc(100dvh - 1em);
+    display: grid;
+    grid-template-rows: auto auto 1fr;
+    grid-template-columns: 1fr auto minmax(300px, 28vw);
+    grid-template-areas: "header header header"
+    "toolbar nav-size sidebar"
+    "screen nav-size sidebar";
+    background-color: #111;
+    &>*{min-height:0;}
+}
+.separator{grid-area:nav-size;align-self:center;
+    color: white; line-height: .8; width:.5em; margin: .2em -.5em .2em -.25em; cursor:col-resize;}
+header{ grid-area:header;}
+.toolbar{grid-area:toolbar;}
+header,.toolbar{
+    display: flex; flex-direction: row; gap:.5em;
+    width:100%;color:#999;
+    &>div{
+        background-color: #333;
+        display:flex; align-items: center; gap:.3em; padding: .15em .4em;
+        &:first-child{border-radius: .5em 0 0 .5em;}
+        &:last-child{margin-left:auto;border-radius: 0 .5em .5em 0;}
+    }
+}
+button{ background: none;border-radius:.3em; padding:.1em .2em;border:1px solid #999;color:#EEE;
+    .ic{background: #EEE;}
+}
+button:hover{color:var(--hlight);border-color:var(--hlight);cursor:pointer;
+    .ic{background: var(--hlight);}
+}
+
+main,header,.toolbar{
+    user-select: none; background-color: #444; border-radius: .5em;
+    input{max-width: 40px;}
+    input[type='color']{border: none; background: none;}
+    label{color:#EEE;}
+}
+main{
+    grid-area:screen;
+    &>*{width:100%;height:100%;}
+    #codeWrap{display: none;}
+}
+main[mode='code']{
+    #codeWrap{display: block;}
+    #canvas{display: none;}
+}
+details,main{background-color: #333;}
+details,summary{border-radius:.5em .5em 0 0;user-select: none;}
+#codeWrap{
+    position: relative;
+    background-color: #222;
+    overflow: hidden;
+}
+#codeWrap pre, #codeWrap textarea{
+    margin:0; padding:.5em; border:0; position:absolute; inset:0;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 13px; line-height:1.4; white-space:pre;
+    background: transparent;
+}
+#codeWrap pre{ overflow:hidden; pointer-events:none; }
+#codeWrap code.hljs{ padding:0; background:transparent; display:block; width: max-content;}
+#codeWrap textarea{ overflow:auto; resize:none; color:transparent; caret-color:#fff; }
+#canvas{
+    position: relative;
+    display: grid;
+    grid-template-columns: 20px 1fr;
+    grid-template-rows: 20px 1fr;
+    background-color: #222;
+    overflow: hidden;
+    &>*{width:100%;height:100%;display:block;}
+    .zoom{
+        position:absolute;top:1.6em;right:.4em;
+        width: min-content;height:auto;white-space: nowrap;
+        button{background-color: #333;}
+    }
+}
+#pathTools{ display:none;
+    display:flex; gap:.3em; width:auto!important; height:auto!important;
+}
+#pathTools button:disabled{opacity:.4;cursor:default;}
+#dPopup{
+    position: absolute; bottom:.5em; left:2em; z-index:6; display:none;
+    max-width:min(320px, calc(100% - 48px)); max-height:200px; overflow:auto;
+    background-color:#222; border:1px solid #444; padding:.5em; border-radius:.3em;
+    width:auto!important; height:auto!important;
+}
+#dPopup pre{margin:0;white-space:pre-wrap;word-break:break-all;font-family: ui-monospace, SFMono-Regular, Menlo, monospace;font-size:12px;color:#ddd;}
+#corner{grid-column:1;grid-row:1;background-color:#333;display:flex;justify-content: center;align-items: center;}
+#ruler_top{grid-column:2;grid-row:1;background-color:#2a2a2a;}
+#ruler_left{grid-column:1;grid-row:2;background-color:#2a2a2a;}
+#draw{grid-column:2;grid-row:2;}
+nav{grid-area:sidebar;display: grid;grid-template-rows: minmax(0,1fr) auto auto;overflow-x: hidden;}
+nav>details:first-of-type{
+    display:flex!important;flex-direction:column;min-height:0;
+    ul{flex:1;min-height:0;overflow: auto;}
+}
+@supports selector(::details-content) {
+    nav>details:first-of-type::details-content{display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden;}
+}
+details{
+    color:#EEE;
+    &>*{padding: .2em; }
+}
+summary{
+    background-color: #444;
+    &:hover{cursor:pointer;background-color: #555;}
+    &>*:nth-child(n+1){float:right}
+}
+label,button{white-space: nowrap;}
+ul{ list-style: none; }
+button.active, li:hover, li.selected{ cursor:pointer;
+    border-radius: .2em;
+    box-shadow:-1px 1px 4px 0px rgba(80,190,255,.6);
+}
+.mb-5{margin-bottom:.5em;}
+.kv{
+    div{display: flex; flex-direction: row; gap:.2em;}
+    div:first-child{
+        input:first-of-type{ margin:0 1em;max-width: 50px;}
+        flex-grow: 1;
+    }
+    label{min-width: 100px;
+        label{width: min-content;min-width: auto;}
+        input{margin-left: auto;}
+    }
+    label.flex{ width: min-content; }
+    input[type="text"],input[type="range"]{outline: none;
+        width: stretch; color:#DDD; background: none;border:none;
+        border-bottom:1px solid #666; padding: .1em .3em;}
+    input[type='color']{border: none; background: none;}
+    display: flex; gap:.5em; margin:.25em 0; align-items: center;
+}
+.flex{display: flex;width:100%;gap:.1em;}
+.justify-between{justify-content: space-between;}
+.scrolling{overflow: auto;}
+#draw{touch-action: none;}
+[data-id].selected{outline: .5px dotted var(--hlight); outline-offset: 1px; border-radius:5%;}
+.path-handle{cursor:move;}
+path:hover{cursor:crosshair}
+#svg_frame{filter: drop-shadow(-1px 2px 5px rgba(255,222,255,.7));}
+</style>
+<body>
+<header>
+    <div>
+        <input type="file" id="fileInput" accept=".svg,image/svg+xml" style="display:none"/>
+        <button onclick="document.getElementById('fileInput').click()"> <i class="ic open"></i> </button>
+        <button id="downloadBtn"> <i class="ic download"></i> </button> │
+        <button> <i class="ic edit"></i></button>
+        <button> <i class="ic save"></i></button>
+        <button> <i class="ic fullscreen"></i></button>
+        <button> <i class="ic refresh"></i></button> │
+        <button onclick="view('draw')"><i class="ic shape"></i></button>
+        <button onclick="view('code')">&lt/&gt</button>
+    </div>
+
+    <div>New:
+        <button data-add="g">&lt;g&gt;</button>
+        <button data-add="text">T</button>
+        <button data-add="path"><i class="ic path"></i></button>
+        <button data-add="circle"><i class="ic circle"></i></button>
+        <button data-add="rect"><i class="ic box"></i></button>
+    </div>
+</header>
+<div class="toolbar">
+    <div id="pathTools">
+        Mode: <button id="selectObject"><i class="ic shape"></i></button>
+        <button id="selectPath" class="active"><i class="ic path"></i></button> │
+        <button id="addDotBtn" title="Add dot"><i class="ic plus"></i></button>
+        <button id="delDotBtn" title="Delete selected dot"><i class="ic remove"></i></button>
+        <button id="splitPath" title="Split path at selected dot">M</button>
+        <button id="toggleDPopupBtn" title="Show d value">d</button>
+    </div>
+    <div>
+        <button data-ops="flip-h"><i class="ic flip-h"></i></button>
+        <button data-ops="flip-v"><i class="ic flip-v"></i></button>
+    </div>
+</div>
+<main mode="draw">
+    <div id="canvas">
+        <div class="zoom">
+            <button id="zoomOut">-</button>
+            <input type="text" id="zoomLevel" value="100%"/>
+            <button id="zoomIn">+</button>
+        </div>
+        <div id="corner"><i class="ic love"></i></div>
+        <svg id="ruler_top" xmlns="http://www.w3.org/2000/svg"></svg>
+        <svg id="ruler_left" xmlns="http://www.w3.org/2000/svg"></svg>
+        <svg id="draw" xmlns="http://www.w3.org/2000/svg">
+            <defs id="defs"></defs>
+            <g id="doc"></g>
+        </svg>
+        <div id="dPopup"><pre id="dPopupContent"></pre></div>
+    </div>
+    <div id="codeWrap">
+        <pre id="codeHighlight"><code class="language-xml"></code></pre>
+        <textarea id="code" spellcheck="false"></textarea>
+    </div>
+</main>
+<div class="separator">🁢🁢🁢</div>
+<nav>
+    <details open class="mb-5">
+        <summary>Node Tree
+            <button data-move-node="down"><i class="ic down"></i></button>
+            <button data-move-node="up"><i class="ic up"></i></button>
+            <button data-move-node="right"><i class="ic right"></i></button>
+            <button data-move-node="left"><i class="ic left"></i></button>
+        </summary>
+        <ul id="treeList"></ul>
+    </details>
+
+    <details open class="mb-5">
+        <summary>Properties <button id="addProp"><i class="ic plus"></i></button></summary>
+        <div id="propsForm"></div>
+    </details>
+    <details>
+        <summary>Document </summary>
+        <div class="kv">
+            <label>width</label>
+            <input type="text" id="docWidthInput" value="12"/>
+        </div>
+        <div class="kv">
+            <label>height</label>
+            <input type="text" id="docHeightInput" value="12"/>
+        </div>
+        <div class="kv">
+            <label>viewbox</label>
+            <input type="text" name='viewbox' id="docViewboxInput" value="0 0 12 12"/>
+        </div>
+        <h4>Config </h4>
+        <div class="kv">
+            <label>Fraction <span id="fract_value">1</span></label>
+            <input type="range" id='fract' min='0' max="4" value="2"/>
+        </div>
+        <h4><input type="checkbox" id="defaultPropsEnabled" checked> Default props (auto attribute on create) </h4>
+        <div class="kv">
+            <label class="flex">fill</label><input type="color" id="defaultFillColor" value="#ffffff"/>
+            <input type="text" id="defaultFillText" value="none" />
+        </div><div class="kv">
+            <label class="flex">stroke</label><input type="color" id="defaultStrokeColor"/>
+            <input type="text" id="defaultStrokeText" value="purple" />
+        </div><div class="kv">
+            <label>stroke-width</label><input type="number" id="defaultStrokeWidth" value="1"/>
+        </div>
+    </details>
+</nav>
+</body>
+</html>
+<script src="svgOps.js"></script>
+<script src="svgParser.js"></script>
+<script>
+const svg=document.getElementById('draw');
+const docG=document.getElementById('doc');
+const svgNS = "http://www.w3.org/2000/svg";
+const pathTools = document.getElementById('pathTools');
+const selectObjectBtn = document.getElementById('selectObject');
+const selectPathBtn = document.getElementById('selectPath');
+const addDotBtn = document.getElementById('addDotBtn');
+const delDotBtn = document.getElementById('delDotBtn');
+const splitPathBtn = document.getElementById('splitPath');
+const toggleDPopupBtn = document.getElementById('toggleDPopupBtn');
+const dPopup = document.getElementById('dPopup');
+const dPopupContent = document.getElementById('dPopupContent');
+let editMode = 'path'; // 'object' = drag to move the whole shape; 'path' = drag its points
+function setEditMode(mode){
+  if (editMode===mode) return;
+  editMode = mode;
+  selectObjectBtn.classList.toggle('active', mode==='object');
+  selectPathBtn.classList.toggle('active', mode==='path');
+  updateEditLayer();
+}
+selectObjectBtn.addEventListener('click', ()=>setEditMode('object'));
+selectPathBtn.addEventListener('click', ()=>setEditMode('path'));
+const fractInput = document.getElementById('fract');
+const fractValue = document.getElementById('fract_value');
+let fractDigits = parseInt(fractInput.value, 10) || 0;
+function roundToFraction(v){
+  const f = Math.pow(10, fractDigits);
+  return Math.round(v*f)/f;
+}
+// Manual double-click detection from our own pointerup timing/position,
+// independent of the browser's native 'dblclick' synthesis — which turned
+// out not to fire reliably once an element has taken pointer capture on
+// itself (as dots do to support dragging).
+let lastClickTime = 0, lastClickPos = null;
+function checkDoubleClick(clientX, clientY){
+  const now = performance.now();
+  const isDouble = lastClickPos && (now-lastClickTime<400) && Math.hypot(clientX-lastClickPos.x, clientY-lastClickPos.y)<10;
+  lastClickTime = isDouble ? 0 : now;
+  lastClickPos = isDouble ? null : {x:clientX, y:clientY};
+  return !!isDouble;
+}
+fractInput.addEventListener('input', ()=>{
+  fractDigits = parseInt(fractInput.value, 10) || 0;
+  fractValue.textContent = fractDigits;
+});
+let viewbox = document.querySelector('[name=viewbox]').value;
+function view(mode){
+  document.querySelector('main').setAttribute('mode',mode);
+  if (mode==='code') refreshCodeView();
+  else applyCodeEdits();
+}
+let suppressCodeSync = false;
+function syncCodeViewIfActive(){
+  if (suppressCodeSync) return;
+  if (document.querySelector('main').getAttribute('mode')==='code') refreshCodeView();
+}
+
+let [pageX,pageY,pageW,pageH] = viewbox.split(' ').map(Number);
+const frameRect = new Rect(pageW,pageH,0,0,'svg_frame').attr('fill','white').appendTo(docG);
+console.log(frameRect);
+// --- document model: only what's in here gets exported as the svg ---
+let uid = 0;
+const newId = () => 'n'+(++uid);
+const svgParser = new SvgParser({ svgNS, nextId: newId, resetIds: ()=>{ uid = 0; } });
+let doc = { children: [
+  { id:'test', type:'path', name:'test', attrs:{ d:`M27,47 C25,36,6,36,6,21,6,12,24,3,33,22,43,3,62,10,62,20,62,35,35,36,27,47 Z`, stroke:'red',fill:'#F9D', 'stroke-width':'1','stroke-dasharray':'1,1' } }
+]};
+let selected = null;
+let frontState = null;
+let editLayer = null;
+let selectedDotIndex = null;
+// Set only by clicking a path's line (selects both of its endpoint dots for
+// visual highlight); Add/Delete/Curve tools still act on selectedDotIndex only.
+let secondarySelectedDotIndex = null;
+let showDPopup = false;
+
+function findNode(id, nodes=doc.children){
+  for (const n of nodes){
+    if (n.id===id) return n;
+    if (n.children){ const f=findNode(id,n.children); if (f) return f; }
+  }
+  return null;
+}
+function findNodeByAttrId(attrId, nodes=doc.children){
+  for (const n of nodes){
+    if (n.attrs && n.attrs.id===attrId) return n;
+    if (n.children){ const f=findNodeByAttrId(attrId,n.children); if (f) return f; }
+  }
+  return null;
+}
+function siblingListOf(id, nodes=doc.children){
+  if (nodes.some(n=>n.id===id)) return nodes;
+  for (const n of nodes){ if (n.children){ const r=siblingListOf(id,n.children); if (r) return r; } }
+  return null;
+}
+function deleteNode(id){
+  const list = siblingListOf(id);
+  if (list) list.splice(list.findIndex(n=>n.id===id), 1);
+  if (selected===id) selected = null;
+  renderDoc(); renderTree(); renderProperties();
+}
+function moveSibling(id, dir){
+  const list = siblingListOf(id);
+  if (!list) return;
+  const i = list.findIndex(n=>n.id===id), j = i+dir;
+  if (j<0 || j>=list.length) return;
+  [list[i], list[j]] = [list[j], list[i]];
+  renderDoc(); renderTree();
+}
+function locate(id, nodes=doc.children, parentNode=null){
+  const i = nodes.findIndex(n=>n.id===id);
+  if (i>-1) return {list:nodes, index:i, parentNode};
+  for (const n of nodes){
+    if (n.children){ const r=locate(id, n.children, n); if (r) return r; }
+  }
+  return null;
+}
+function nestUnderPrevious(id){
+  const loc = locate(id);
+  if (!loc || loc.index===0) return;
+  const [node] = loc.list.splice(loc.index, 1);
+  const prev = loc.list[loc.index-1];
+  prev.children = prev.children || [];
+  prev.children.push(node);
+  renderDoc(); renderTree(); if (selected===id) selectNode(id);
+}
+function unnest(id){
+  const loc = locate(id);
+  if (!loc || !loc.parentNode) return;
+  const [node] = loc.list.splice(loc.index, 1);
+  const grand = locate(loc.parentNode.id);
+  grand.list.splice(grand.index+1, 0, node);
+  renderDoc(); renderTree(); if (selected===id) selectNode(id);
+}
+
+function renderDoc(){
+  clearEditLayer();
+  svgParser.renderInto(doc.children, docG);
+  updateEditLayer();
+  syncCodeViewIfActive();
+}
+
+const treeList = document.getElementById('treeList');
+function renderTree(){
+  treeList.innerHTML = '';
+  const addRows = (nodes, depth) => nodes.forEach(n=>{
+    const li = document.createElement('li');
+    li.className = 'kv';
+    li.style.paddingLeft = (depth*1.2)+'em';
+    li.classList.toggle('selected', n.id===selected);
+
+    const lockBtn = document.createElement('button'); lockBtn.innerHTML = n.locked ? '<i class="ic lock"></i>' : '<i class="ic unlock"></i>';
+    const delBtn = document.createElement('button'); delBtn.innerHTML = '<i class="ic remove"></i>';
+    const hasKids = n.children && n.children.length>0;
+    const nameCell = document.createElement('div');
+    const toggleBtn = document.createElement('button');
+    toggleBtn.textContent = hasKids ? (n.collapsed ? '▸' : '▾') : '';
+    toggleBtn.style.visibility = hasKids ? 'visible' : 'hidden';
+    const nodeType = document.createElement('input');nodeType.type="text";nodeType.value = n.type;
+    const nameId = document.createElement('input'); nameId.type="text"; nameId.value = n.attrs.id || n.name; nameId.dataset.nodeId = n.id;
+    nameCell.append(toggleBtn, nodeType, nameId);
+    nodeType.addEventListener('click', e=>{e.stopPropagation();selected=n.id; renderProperties();});
+    nameId.addEventListener('click', e=>{
+        e.stopPropagation();
+        selected=n.id; renderProperties();
+      }
+    );
+    nodeType.addEventListener('change', e=>{
+      const newType = e.target.value.trim();
+      if (!newType || newType===n.type) { e.target.value = n.type; return; }
+      n.type = newType;
+      renderDoc(); renderTree();
+      if (selected===n.id) selectNode(n.id);
+    });
+    nameId.addEventListener('keyup', e=>{
+      const current = n.attrs.id || n.name;
+      const val = e.target.value.trim();
+      if (!val || val===current) { e.target.value = current; return; }
+      const dup = findNodeByAttrId(val);
+      if (dup && dup!==n) { alert('id "'+val+'" is already in use'); e.target.value = current; return; }
+      const wasSelected = selected===n.id;
+      const caret = e.target.selectionStart;
+      n.attrs.id = val;
+      renderDoc(); renderTree();
+      if (wasSelected) selectNode(n.id);
+      const freshInput = treeList.querySelector(`input[data-node-id="${CSS.escape(n.id)}"]`);
+      if (freshInput) { freshInput.focus(); freshInput.setSelectionRange(caret, caret); }
+    });
+    const rightDiv = document.createElement('div'); rightDiv.append( lockBtn, delBtn);
+    li.append(nameCell, rightDiv);
+    li.addEventListener('click', ()=>{ selectNode(n.id); scrollCanvasToNode(n.id); });
+    lockBtn.onclick = e=>{ e.stopPropagation(); n.locked=!n.locked; renderTree(); };
+    delBtn.onclick = e=>{ e.stopPropagation(); deleteNode(n.id); };
+    toggleBtn.onclick = e=>{ e.stopPropagation(); n.collapsed=!n.collapsed; renderTree(); };
+    treeList.appendChild(li);
+    if (hasKids && !n.collapsed) addRows(n.children, depth+1);
+  });
+  addRows(doc.children, 0);
+}
+
+const propsForm = document.getElementById('propsForm');
+function renderProperties(){
+  propsForm.innerHTML = '';
+  const node = selected && findNode(selected);
+  if (!node) return;
+  Object.entries(node.attrs||{}).forEach(([k,v])=>{
+    const row = document.createElement('div'); row.className = 'kv';
+    const label = document.createElement('label'); label.textContent = k;
+    const input = document.createElement('input'); input.type = 'text'; input.value = v;
+    const rm = document.createElement('button'); rm.innerHTML = '<i class="ic remove"></i>';
+    input.addEventListener('input', ()=>{
+      node.attrs[k] = input.value;
+      docG.querySelector(`[data-id="${node.id}"]`)?.setAttribute(k, input.value);
+      refreshHandlesIfSelected(node);
+      syncCodeViewIfActive();
+    });
+    rm.onclick = ()=>{
+      delete node.attrs[k];
+      docG.querySelector(`[data-id="${node.id}"]`)?.removeAttribute(k);
+      renderProperties();
+      syncCodeViewIfActive();
+    };
+    row.append(rm,label, input);
+    propsForm.appendChild(row);
+  });
+}
+document.getElementById('addProp').onclick = ()=>{
+  const node = selected && findNode(selected);
+  if (!node) return;
+  const row = document.createElement('div'); row.className = 'kv';
+  const nameInput = document.createElement('input'); nameInput.type='text'; nameInput.placeholder='name';
+  const valueInput = document.createElement('input'); valueInput.type='text'; valueInput.placeholder='value';
+  const rm = document.createElement('button'); rm.textContent = '-';
+  row.append(rm,nameInput, valueInput);
+  propsForm.appendChild(row);
+  const commit = ()=>{
+    if (!nameInput.value) return;
+    node.attrs[nameInput.value] = valueInput.value;
+    docG.querySelector(`[data-id="${node.id}"]`)?.setAttribute(nameInput.value, valueInput.value);
+    refreshHandlesIfSelected(node);
+    renderProperties();
+    syncCodeViewIfActive();
+  };
+  nameInput.addEventListener('change', commit);
+  valueInput.addEventListener('change', commit);
+  rm.onclick = ()=>row.remove();
+};
+
+function expandAncestors(id){
+  let loc = locate(id);
+  while (loc && loc.parentNode) {
+    loc.parentNode.collapsed = false;
+    loc = locate(loc.parentNode.id);
+  }
+}
+function selectNode(id){
+  selected = id;
+  if (id) expandAncestors(id);
+  renderTree();
+  renderProperties();
+  docG.querySelectorAll('[data-id]').forEach(el=>el.classList.toggle('selected', el.dataset.id===id));
+  updateEditLayer();
+  if (id) {
+    const row = treeList.querySelector('li.selected');
+    if (row) row.scrollIntoView({block:'nearest'});
+  }
+}
+// Pans the canvas (keeping current zoom) so the node's shape is visible,
+// without moving anything if it's already reasonably in view.
+function scrollCanvasToNode(id){
+  const el = docG.querySelector(`[data-id="${id}"]`);
+  if (!el) return;
+  let bbox;
+  try { bbox = el.getBBox(); } catch(err) { return; }
+  if (!bbox || (bbox.width===0 && bbox.height===0)) return;
+  const matrix = svg.getScreenCTM().inverse().multiply(el.getScreenCTM());
+  const corners = [
+    {x:bbox.x, y:bbox.y}, {x:bbox.x+bbox.width, y:bbox.y},
+    {x:bbox.x, y:bbox.y+bbox.height}, {x:bbox.x+bbox.width, y:bbox.y+bbox.height},
+  ].map(p => new DOMPoint(p.x, p.y).matrixTransform(matrix));
+  const minX = Math.min(...corners.map(c=>c.x)), maxX = Math.max(...corners.map(c=>c.x));
+  const minY = Math.min(...corners.map(c=>c.y)), maxY = Math.max(...corners.map(c=>c.y));
+  const margin = 20;
+  const inView = minX>=margin && maxX<=canvasW-margin && minY>=margin && maxY<=canvasH-margin;
+  if (inView) return;
+  cam.x += canvasW/2 - (minX+maxX)/2;
+  cam.y += canvasH/2 - (minY+maxY)/2;
+  applyCam();
+}
+
+// --- selection helpers: bring selected node to front + editable point handles ---
+function bringToFront(el){
+  frontState = { el, parent: el.parentNode, next: el.nextSibling };
+  el.parentNode.appendChild(el);
+}
+function clearEditLayer(){
+  if (editLayer) {
+    if (editLayer.blocker) editLayer.blocker.remove();
+    if (editLayer.handlesG) editLayer.handlesG.remove();
+    if (editLayer.objectMode && editLayer.el && editLayer.handler) {
+      editLayer.el.removeEventListener('pointerdown', editLayer.handler);
+      editLayer.el.style.cursor = '';
+    }
+    editLayer = null;
+  }
+  if (frontState) { frontState.parent.insertBefore(frontState.el, frontState.next); frontState = null; }
+}
+function clientToLocal(clientX, clientY, matrix){
+  const rect = svg.getBoundingClientRect();
+  const pt = new DOMPoint((clientX-rect.left)*(canvasW/rect.width), (clientY-rect.top)*(canvasH/rect.height));
+  const local = pt.matrixTransform(matrix.inverse());
+  return {x:local.x, y:local.y};
+}
+function parsePathD(d){
+  const re = /([MLHVCSQTAZmlhvcsqtaz])([^MLHVCSQTAZmlhvcsqtaz]*)/g;
+  const cmds = []; let m;
+  while ((m = re.exec(d||''))) {
+    const nums = (m[2].match(/-?\d*\.?\d+(?:e[-+]?\d+)?/gi)||[]).map(Number);
+    cmds.push({ cmd:m[1], nums });
+  }
+  return cmds;
+}
+function pathPoints(cmds){
+  const points = [];
+  let cx=0, cy=0, lastAnchorIdx=-1;
+  const pushPoint = (x,y,setter,ci,numIndex,numStep,type,relIndex,ownIndex,ownStep)=>{
+    const idx = points.length;
+    points.push({ x, y, set:setter, ci, numIndex, numStep,
+      ownIndex: ownIndex==null?numIndex:ownIndex, ownStep: ownStep==null?numStep:ownStep,
+      type, relIndex: relIndex==null?-1:relIndex });
+    if (type==='anchor') lastAnchorIdx = idx;
+    return idx;
+  };
+  cmds.forEach((c,ci)=>{
+    const U = c.cmd.toUpperCase();
+    const rel = c.cmd!==U;
+    const n = c.nums;
+    if (U==='Z') return;
+    if (U==='H'){
+      n.forEach((v,i)=>{
+        const x = rel ? cx+v : v;
+        pushPoint(x, cy, (nx)=>{ n[i] = rel ? nx-cx : nx; }, ci, i, 1, 'anchor');
+        cx = x;
+      });
+      return;
+    }
+    if (U==='V'){
+      n.forEach((v,i)=>{
+        const y = rel ? cy+v : v;
+        pushPoint(cx, y, (_nx,ny)=>{ n[i] = rel ? ny-cy : ny; }, ci, i, 1, 'anchor');
+        cy = y;
+      });
+      return;
+    }
+    if (U==='C'){
+      for (let i=0; i+5<n.length; i+=6){
+        const startIdx = lastAnchorIdx;
+        const anchorIdx = points.length + 2;
+        const c1x = rel?cx+n[i]:n[i], c1y = rel?cy+n[i+1]:n[i+1];
+        pushPoint(c1x, c1y, (nx,ny)=>{ n[i]=rel?nx-cx:nx; n[i+1]=rel?ny-cy:ny; }, ci, i, 6, 'control', startIdx, i, 2);
+        const c2x = rel?cx+n[i+2]:n[i+2], c2y = rel?cy+n[i+3]:n[i+3];
+        pushPoint(c2x, c2y, (nx,ny)=>{ n[i+2]=rel?nx-cx:nx; n[i+3]=rel?ny-cy:ny; }, ci, i, 6, 'control', anchorIdx, i+2, 2);
+        const ex = rel?cx+n[i+4]:n[i+4], ey = rel?cy+n[i+5]:n[i+5];
+        pushPoint(ex, ey, (nx,ny)=>{ n[i+4]=rel?nx-cx:nx; n[i+5]=rel?ny-cy:ny; }, ci, i, 6, 'anchor', null, i+4, 2);
+        cx=ex; cy=ey;
+      }
+      return;
+    }
+    if (U==='S' || U==='Q'){
+      for (let i=0; i+3<n.length; i+=4){
+        const anchorIdx = points.length + 1;
+        const c1x = rel?cx+n[i]:n[i], c1y = rel?cy+n[i+1]:n[i+1];
+        pushPoint(c1x, c1y, (nx,ny)=>{ n[i]=rel?nx-cx:nx; n[i+1]=rel?ny-cy:ny; }, ci, i, 4, 'control', anchorIdx, i, 2);
+        const ex = rel?cx+n[i+2]:n[i+2], ey = rel?cy+n[i+3]:n[i+3];
+        pushPoint(ex, ey, (nx,ny)=>{ n[i+2]=rel?nx-cx:nx; n[i+3]=rel?ny-cy:ny; }, ci, i, 4, 'anchor', null, i+2, 2);
+        cx=ex; cy=ey;
+      }
+      return;
+    }
+    if (U==='A'){
+      for (let i=0; i+6<n.length; i+=7){
+        const x = rel ? cx+n[i+5] : n[i+5];
+        const y = rel ? cy+n[i+6] : n[i+6];
+        pushPoint(x, y, (nx,ny)=>{ n[i+5]=rel?nx-cx:nx; n[i+6]=rel?ny-cy:ny; }, ci, i, 7, 'anchor', null, i+5, 2);
+        cx=x; cy=y;
+      }
+      return;
+    }
+    // M, L, T: independent x,y pairs (implicit repeats share one command entry)
+    for (let i=0; i+1<n.length; i+=2){
+      const x = rel ? cx+n[i] : n[i];
+      const y = rel ? cy+n[i+1] : n[i+1];
+      pushPoint(x, y, (nx,ny)=>{ n[i]=rel?nx-cx:nx; n[i+1]=rel?ny-cy:ny; }, ci, i, 2, 'anchor');
+      cx = x; cy = y;
+    }
+  });
+  return points;
+}
+function serializePathD(cmds){
+  return cmds.map(c=>`${c.cmd}${c.nums.map(v=>Math.round(v*1e6)/1e6).join(',')}`).join(' ');
+}
+function removePointFromCommand(cmds, p){
+  const c = cmds[p.ci];
+  c.nums.splice(p.numIndex, p.numStep);
+  if (c.nums.length===0) cmds.splice(p.ci, 1);
+}
+function nearestPointOnSegment(px,py, ax,ay, bx,by){
+  const dx=bx-ax, dy=by-ay;
+  const len2 = dx*dx+dy*dy;
+  let t = len2>0 ? ((px-ax)*dx+(py-ay)*dy)/len2 : 0;
+  t = Math.max(0, Math.min(1, t));
+  const x = ax+t*dx, y = ay+t*dy;
+  return { t, x, y, dist: Math.hypot(px-x, py-y) };
+}
+function evalCubic(p0,p1,p2,p3,t){
+  const mt = 1-t;
+  return {
+    x: mt*mt*mt*p0.x + 3*mt*mt*t*p1.x + 3*mt*t*t*p2.x + t*t*t*p3.x,
+    y: mt*mt*mt*p0.y + 3*mt*mt*t*p1.y + 3*mt*t*t*p2.y + t*t*t*p3.y,
+  };
+}
+// De Casteljau subdivision at t: splits one cubic into two that together trace
+// the exact same curve, so inserting the split point never distorts the shape.
+function splitCubic(p0,p1,p2,p3,t){
+  const lerp = (a,b)=>({x:a.x+(b.x-a.x)*t, y:a.y+(b.y-a.y)*t});
+  const a=lerp(p0,p1), b=lerp(p1,p2), c=lerp(p2,p3);
+  const d=lerp(a,b), e=lerp(b,c);
+  const f=lerp(d,e);
+  return { left:[p0,a,d,f], right:[f,e,c,p3] };
+}
+// Finds the closest point on any segment of a parsed path to `pt` (path-local
+// coords). Only M/L/H/V (straight) and C (cubic) segments are considered —
+// the tool's own output never produces anything else. Returns null if
+// nothing is within `tolerance`.
+function pathHitTest(cmds, pt, tolerance){
+  let cx=0, cy=0, subStartX=0, subStartY=0, best=null;
+  const consider = (candidate)=>{ if (!best || candidate.dist<best.dist) best = candidate; };
+  cmds.forEach((c, ci)=>{
+    const U = c.cmd.toUpperCase();
+    const rel = c.cmd!==U;
+    const n = c.nums;
+    if (U==='Z'){
+      const seg = nearestPointOnSegment(pt.x,pt.y, cx,cy, subStartX,subStartY);
+      consider({ ...seg, kind:'line', ci, isClose:true, from:{x:cx,y:cy}, to:{x:subStartX,y:subStartY} });
+      cx=subStartX; cy=subStartY;
+      return;
+    }
+    if (U==='H'){
+      n.forEach((v,i)=>{
+        const x = rel?cx+v:v;
+        const seg = nearestPointOnSegment(pt.x,pt.y, cx,cy, x,cy);
+        consider({ ...seg, kind:'line', axis:'h', ci, from:{x:cx,y:cy}, to:{x,y:cy}, fromNumIndex:i-1, toNumIndex:i });
+        cx=x;
+      });
+      return;
+    }
+    if (U==='V'){
+      n.forEach((v,i)=>{
+        const y = rel?cy+v:v;
+        const seg = nearestPointOnSegment(pt.x,pt.y, cx,cy, cx,y);
+        consider({ ...seg, kind:'line', axis:'v', ci, from:{x:cx,y:cy}, to:{x:cx,y}, fromNumIndex:i-1, toNumIndex:i });
+        cy=y;
+      });
+      return;
+    }
+    if (U==='C'){
+      for (let i=0; i+5<n.length; i+=6){
+        const p0={x:cx,y:cy};
+        const p1={x:rel?cx+n[i]:n[i], y:rel?cy+n[i+1]:n[i+1]};
+        const p2={x:rel?cx+n[i+2]:n[i+2], y:rel?cy+n[i+3]:n[i+3]};
+        const p3={x:rel?cx+n[i+4]:n[i+4], y:rel?cy+n[i+5]:n[i+5]};
+        const N = 20;
+        let prev = p0, prevT = 0;
+        for (let s=1; s<=N; s++){
+          const t = s/N;
+          const at = evalCubic(p0,p1,p2,p3,t);
+          const seg = nearestPointOnSegment(pt.x,pt.y, prev.x,prev.y, at.x,at.y);
+          consider({ dist:seg.dist, x:seg.x, y:seg.y, kind:'cubic', ci, t: prevT+seg.t*(t-prevT), p0,p1,p2,p3 });
+          prev = at; prevT = t;
+        }
+        cx=p3.x; cy=p3.y;
+      }
+      return;
+    }
+    // M/L/T: independent x,y pairs (implicit repeats share one command entry)
+    for (let i=0; i+1<n.length; i+=2){
+      const x = rel?cx+n[i]:n[i], y = rel?cy+n[i+1]:n[i+1];
+      if (i>0 || U!=='M'){
+        const seg = nearestPointOnSegment(pt.x,pt.y, cx,cy, x,y);
+        consider({ ...seg, kind:'line', ci, from:{x:cx,y:cy}, to:{x,y}, fromNumIndex:i-2, toNumIndex:i });
+      }
+      cx=x; cy=y;
+    }
+    if (U==='M') { subStartX=cx; subStartY=cy; }
+  });
+  return best && best.dist<=tolerance ? best : null;
+}
+function findAnchorIndexNear(pts, x, y){
+  let best=-1, bestD=Infinity;
+  pts.forEach((p,i)=>{
+    if (p.type!=='anchor') return;
+    const d = Math.hypot(p.x-x, p.y-y);
+    if (d<bestD) { bestD=d; best=i; }
+  });
+  return best;
+}
+function prevAnchorIndex(pts, idx){
+  for (let i=idx-1; i>=0; i--){ if (pts[i].type==='anchor') return i; }
+  return -1;
+}
+// Splits a straight (M/L/H/V) segment's command entry around the hit,
+// inserting a brand-new L point *between* its "from" and "to" endpoints
+// instead of appending after the whole (possibly multi-point) entry.
+function insertPointOnLineHit(cmds, hit, x, y){
+  const tc = cmds[hit.ci];
+  const U = tc.cmd.toUpperCase();
+  if (U==='H' || U==='V'){
+    const before = tc.nums.slice(0, hit.fromNumIndex+1);
+    const after = tc.nums.slice(hit.toNumIndex);
+    const replacement = [];
+    if (before.length) replacement.push({ cmd: tc.cmd, nums: before });
+    replacement.push({ cmd:'L', nums:[x, y] });
+    if (after.length) replacement.push({ cmd: tc.cmd, nums: after });
+    cmds.splice(hit.ci, 1, ...replacement);
+    return;
+  }
+  const before = tc.nums.slice(0, hit.fromNumIndex+2);
+  const after = tc.nums.slice(hit.toNumIndex);
+  const afterCmd = U==='M' ? (tc.cmd===U ? 'L' : 'l') : tc.cmd;
+  const replacement = [];
+  if (before.length) replacement.push({ cmd: tc.cmd, nums: before });
+  replacement.push({ cmd:'L', nums:[x, y] });
+  if (after.length) replacement.push({ cmd: afterCmd, nums: after });
+  cmds.splice(hit.ci, 1, ...replacement);
+}
+function selectDot(idx, node, el){
+  selectedDotIndex = idx;
+  secondarySelectedDotIndex = null;
+  renderHandles(node, el);
+}
+function attachDotEvents(dot, p, idx, node, el, cmds){
+  dot.addEventListener('pointerdown', e=>{
+    e.stopPropagation();
+    dot.setPointerCapture(e.pointerId);
+    let moved = false;
+    const move = ev=>{
+      moved = true;
+      const local = clientToLocal(ev.clientX, ev.clientY, editLayer.matrix);
+      local.x = roundToFraction(local.x);
+      local.y = roundToFraction(local.y);
+      p.set(local.x, local.y);
+      p.x = local.x; p.y = local.y;
+      const d = serializePathD(cmds);
+      node.attrs.d = d;
+      el.setAttribute('d', d);
+      const pe = editLayer.pointEls[idx];
+      if (pe && pe.dot) { pe.dot.setAttribute('cx', local.x); pe.dot.setAttribute('cy', local.y); }
+      if (pe && pe.line) { pe.line.setAttribute('x2', local.x); pe.line.setAttribute('y2', local.y); }
+      (editLayer.linesFromAnchor[idx]||[]).forEach(line=>{ line.setAttribute('x1', local.x); line.setAttribute('y1', local.y); });
+      updateDPopup(node);
+    };
+    const up = ev=>{
+      dot.removeEventListener('pointermove', move);
+      dot.removeEventListener('pointerup', up);
+      if (!moved && p.type==='anchor' && checkDoubleClick(ev.clientX, ev.clientY)){
+        // Normally toggles the segment *after* this dot. If there isn't one
+        // (this is the last dot of a subpath) fall back to the segment
+        // *before* it instead, so the last dot is still toggle-able.
+        let result = convertSegmentToCurve(node, el, idx) || revertCurveToLine(node, el, idx);
+        if (!result){
+          const prevIdx = prevAnchorIndex(editLayer.points, idx);
+          if (prevIdx>=0) result = convertSegmentToCurve(node, el, prevIdx) || revertCurveToLine(node, el, prevIdx);
+        }
+        if (result) { applyCurveSelection(node, el, result); syncCodeViewIfActive(); return; }
+      }
+      // A control dot is only ever rendered while its owning anchor is the
+      // selected dot; re-selecting the control's own index would hide it
+      // (and its sibling controls) the instant you let go of the drag.
+      selectDot(p.type==='control' ? p.relIndex : idx, node, el);
+      if (selected===node.id) renderProperties();
+      syncCodeViewIfActive();
+    };
+    dot.addEventListener('pointermove', move);
+    dot.addEventListener('pointerup', up);
+  });
+  // Double-click-to-toggle-curve is handled centrally by the svg-level
+  // 'dblclick' listener (coordinate hit-testing), not here — a listener on
+  // the dot itself unreliably misses real double-clicks once the dot's own
+  // pointerdown has captured the pointer (the dblclick can retarget to svg).
+}
+// A segment can become a curve if it's a straight M/L (including a single
+// pair pulled out of a multi-point M/L group — e.g. "M0,0 50,50") or a
+// standalone H/V. A fresh "M x,y" with nothing before it isn't a drawn
+// segment at all (it's a jump), so that's excluded.
+function canConvertToCurve(idx){
+  if (!editLayer || !editLayer.points || !editLayer.cmds || idx==null) return false;
+  const pt = editLayer.points[idx];
+  if (!pt || pt.type!=='anchor') return false;
+  const nextAnchor = editLayer.points.slice(idx+1).find(p=>p.type==='anchor');
+  if (!nextAnchor) return false;
+  const tc = editLayer.cmds[nextAnchor.ci];
+  const U = tc.cmd.toUpperCase();
+  if (U==='M' && nextAnchor.numIndex===0) return false;
+  if ((U==='H'||U==='V') && tc.nums.length!==nextAnchor.numStep) return false;
+  return U==='M' || U==='L' || U==='H' || U==='V';
+}
+// Converts the segment from anchor `idx` to its next anchor into a cubic
+// curve. For M/L, if that pair is part of a larger multi-point group, the
+// group is split around it (preserving the group's own moveto/lineto
+// semantics) rather than requiring a pre-existing standalone command.
+// Returns {startX,startY,ex,ey} on success, or null if not applicable.
+function convertSegmentToCurve(node, el, idx){
+  if (!editLayer || !editLayer.points || !editLayer.cmds || !canConvertToCurve(idx)) return null;
+  const pts = editLayer.points, cmds = editLayer.cmds;
+  const base = pts[idx];
+  const nextAnchor = pts.slice(idx+1).find(p=>p.type==='anchor');
+  const tc = cmds[nextAnchor.ci];
+  const U = tc.cmd.toUpperCase();
+  const dx = nextAnchor.x-base.x, dy = nextAnchor.y-base.y;
+  const px = -dy, py = dx;
+  const len = Math.hypot(px, py) || 1;
+  const off = 20;
+  const c1x = roundToFraction(base.x + dx/3 + (px/len)*off);
+  const c1y = roundToFraction(base.y + dy/3 + (py/len)*off);
+  const c2x = roundToFraction(base.x + dx*2/3 + (px/len)*off);
+  const c2y = roundToFraction(base.y + dy*2/3 + (py/len)*off);
+  const ex = roundToFraction(nextAnchor.x), ey = roundToFraction(nextAnchor.y);
+  const curveCmd = { cmd:'C', nums:[c1x,c1y,c2x,c2y,ex,ey] };
+  if (U==='H' || U==='V'){
+    cmds[nextAnchor.ci] = curveCmd;
+  } else {
+    const before = tc.nums.slice(0, nextAnchor.numIndex);
+    const after = tc.nums.slice(nextAnchor.numIndex + nextAnchor.numStep);
+    const afterCmd = U==='M' ? (tc.cmd===U ? 'L' : 'l') : tc.cmd;
+    const replacement = [];
+    if (before.length) replacement.push({ cmd: tc.cmd, nums: before });
+    replacement.push(curveCmd);
+    if (after.length) replacement.push({ cmd: afterCmd, nums: after });
+    cmds.splice(nextAnchor.ci, 1, ...replacement);
+  }
+  const d = serializePathD(cmds);
+  node.attrs.d = d;
+  el.setAttribute('d', d);
+  return { startX: base.x, startY: base.y, ex, ey };
+}
+// Reverts the curve starting at anchor `idx` back to a straight line,
+// dropping its control points. Null if `idx` isn't the start of a curve.
+function revertCurveToLine(node, el, idx){
+  if (!editLayer || !editLayer.points || !editLayer.cmds) return null;
+  const pts = editLayer.points, cmds = editLayer.cmds;
+  const base = pts[idx];
+  if (!base || base.type!=='anchor') return null;
+  const ctrl1 = pts[idx+1];
+  if (!ctrl1 || ctrl1.type!=='control' || ctrl1.relIndex!==idx) return null;
+  const tc = cmds[ctrl1.ci];
+  if (tc.cmd.toUpperCase()!=='C') return null;
+  const endAnchor = pts.slice(idx+1).find(p=>p.type==='anchor');
+  if (!endAnchor) return null;
+  const ex = roundToFraction(endAnchor.x), ey = roundToFraction(endAnchor.y);
+  cmds[ctrl1.ci] = { cmd:'L', nums:[ex, ey] };
+  const d = serializePathD(cmds);
+  node.attrs.d = d;
+  el.setAttribute('d', d);
+  return { startX: base.x, startY: base.y, ex, ey };
+}
+// Selects both endpoints of the segment just converted/reverted, so both of
+// a curve's control handles (each attached to one endpoint) show at once.
+function applyCurveSelection(node, el, result){
+  const newPts = pathPoints(editLayer.cmds);
+  const startIdx = findAnchorIndexNear(newPts, result.startX, result.startY);
+  const endIdx = findAnchorIndexNear(newPts, result.ex, result.ey);
+  selectedDotIndex = startIdx>=0 ? startIdx : null;
+  secondarySelectedDotIndex = (endIdx>=0 && endIdx!==startIdx) ? endIdx : null;
+  renderHandles(node, el);
+  renderProperties();
+  syncCodeViewIfActive();
+}
+function updatePathToolsState(node){
+  const hasSelection = !!node;
+  pathTools.style.display = hasSelection ? 'flex' : 'none';
+  const showPathOnly = hasSelection && node.type==='path' && editMode==='path';
+  [addDotBtn, delDotBtn, splitPathBtn, toggleDPopupBtn].forEach(b=>{ b.style.display = showPathOnly ? '' : 'none'; });
+  const pt = showPathOnly && selectedDotIndex!=null && editLayer && editLayer.points ? editLayer.points[selectedDotIndex] : null;
+  delDotBtn.disabled = !(pt && pt.type==='anchor');
+  splitPathBtn.disabled = !(pt && pt.type==='anchor');
+  if (!showPathOnly) dPopup.style.display = 'none';
+}
+function updateDPopup(node){
+  if (!showDPopup || !node || node.type!=='path' || editMode!=='path') { dPopup.style.display = 'none'; return; }
+  dPopup.style.display = 'block';
+  const cmds = (editLayer && editLayer.cmds) || parsePathD(node.attrs.d);
+  const selPt = (selectedDotIndex!=null && editLayer && editLayer.points) ? editLayer.points[selectedDotIndex] : null;
+  const esc = s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  dPopupContent.innerHTML = cmds.map((c,ci)=>{
+    if (selPt && selPt.ci===ci){
+      const before = c.nums.slice(0, selPt.ownIndex).join(',');
+      const hi = c.nums.slice(selPt.ownIndex, selPt.ownIndex+selPt.ownStep).join(',');
+      const after = c.nums.slice(selPt.ownIndex+selPt.ownStep).join(',');
+      return `${esc(c.cmd)}${before?esc(before)+',':''}<span style="color:#f55;font-weight:bold">${esc(hi)}</span>${after?','+esc(after):''}`;
+    }
+    return `${esc(c.cmd)}${esc(c.nums.join(','))}`;
+  }).join(' ');
+}
+function renderPathHandles(node, el){
+  const cmds = parsePathD(node.attrs.d);
+  const pts = pathPoints(cmds);
+  if (selectedDotIndex!=null && selectedDotIndex>=pts.length) selectedDotIndex = null;
+  if (secondarySelectedDotIndex!=null && secondarySelectedDotIndex>=pts.length) secondarySelectedDotIndex = null;
+  editLayer.cmds = cmds;
+  editLayer.points = pts;
+  const scale = Math.hypot(editLayer.matrix.a, editLayer.matrix.b) || 1;
+  const r = 4/scale;
+  const pointEls = new Array(pts.length);
+  const linesFromAnchor = {};
+  // A curve's two control dots share the same command index (ci). Selecting
+  // *either* of its endpoint anchors (immediate index neighbors of a
+  // control) reveals both handles of that curve, not just whichever control
+  // happens to be attached to the exact selected anchor.
+  const activeCis = new Set();
+  [selectedDotIndex, secondarySelectedDotIndex].forEach(idx=>{
+    if (idx==null) return;
+    const prev = pts[idx-1], next = pts[idx+1];
+    if (prev && prev.type==='control') activeCis.add(prev.ci);
+    if (next && next.type==='control') activeCis.add(next.ci);
+  });
+  const isControlActive = p => p.relIndex>=0 && activeCis.has(p.ci);
+  pts.forEach((p, idx)=>{
+    if (p.type!=='control' || !isControlActive(p)) return;
+    const anchor = pts[p.relIndex];
+    const line = new Line(anchor.x, anchor.y, p.x, p.y).attrs({stroke:'var(--hlight2)', 'stroke-width':1/scale}).appendTo(editLayer.handlesG);
+    pointEls[idx] = { line };
+    (linesFromAnchor[p.relIndex] = linesFromAnchor[p.relIndex]||[]).push(line);
+  });
+  pts.forEach((p, idx)=>{
+    if (p.type==='control' && !isControlActive(p)) return;
+    const isSelected = idx===selectedDotIndex || idx===secondarySelectedDotIndex;
+    const fill = p.type==='control' ? 'var(--hlight2)' : 'var(--hlight)';
+    const stroke = isSelected ? 'var(--hlight2)' : 'black';
+    const dot = new El('circle', {cx:p.x, cy:p.y, r, fill, stroke, 'stroke-width':(isSelected?2:1)/scale, class:'path-handle'}).appendTo(editLayer.handlesG);
+    pointEls[idx] = pointEls[idx] || {};
+    pointEls[idx].dot = dot;
+    attachDotEvents(dot, p, idx, node, el, cmds);
+  });
+  editLayer.pointEls = pointEls;
+  editLayer.linesFromAnchor = linesFromAnchor;
+}
+function renderRectHandles(node, el){
+  const scale = Math.hypot(editLayer.matrix.a, editLayer.matrix.b) || 1;
+  const r = 4/scale;
+  const corners = ['tl','tr','bl','br'];
+  const positions = ()=>{
+    const x=parseFloat(node.attrs.x)||0, y=parseFloat(node.attrs.y)||0;
+    const w=parseFloat(node.attrs.width)||0, h=parseFloat(node.attrs.height)||0;
+    return { tl:{x,y}, tr:{x:x+w,y}, bl:{x,y:y+h}, br:{x:x+w,y:y+h} };
+  };
+  const pos = positions();
+  const dots = {};
+  corners.forEach(c=>{
+    const dot = new El('circle', {cx:pos[c].x, cy:pos[c].y, r, fill:'var(--hlight)', stroke:'black', 'stroke-width':1/scale, class:'path-handle'}).appendTo(editLayer.handlesG);
+    dots[c] = dot;
+  });
+  corners.forEach(c=>{
+    dots[c].addEventListener('pointerdown', e=>{
+      e.stopPropagation();
+      dots[c].setPointerCapture(e.pointerId);
+      const x0=parseFloat(node.attrs.x)||0, y0=parseFloat(node.attrs.y)||0;
+      const w0=parseFloat(node.attrs.width)||0, h0=parseFloat(node.attrs.height)||0;
+      const fixedX = c.includes('l') ? x0+w0 : x0;
+      const fixedY = c.includes('t') ? y0+h0 : y0;
+      const move = ev=>{
+        const local = clientToLocal(ev.clientX, ev.clientY, editLayer.matrix);
+        const nx = roundToFraction(local.x), ny = roundToFraction(local.y);
+        const newX = Math.min(nx, fixedX), newW = Math.abs(fixedX-nx);
+        const newY = Math.min(ny, fixedY), newH = Math.abs(fixedY-ny);
+        node.attrs.x=newX; node.attrs.y=newY; node.attrs.width=newW; node.attrs.height=newH;
+        el.setAttribute('x',newX); el.setAttribute('y',newY); el.setAttribute('width',newW); el.setAttribute('height',newH);
+        const p = positions();
+        corners.forEach(cc=>{ dots[cc].setAttribute('cx',p[cc].x); dots[cc].setAttribute('cy',p[cc].y); });
+      };
+      const up = ()=>{
+        dots[c].removeEventListener('pointermove', move);
+        dots[c].removeEventListener('pointerup', up);
+        renderProperties();
+        syncCodeViewIfActive();
+      };
+      dots[c].addEventListener('pointermove', move);
+      dots[c].addEventListener('pointerup', up);
+    });
+  });
+}
+function renderCircleHandles(node, el){
+  const scale = Math.hypot(editLayer.matrix.a, editLayer.matrix.b) || 1;
+  const r = 4/scale;
+  const cx=parseFloat(node.attrs.cx)||0, cy=parseFloat(node.attrs.cy)||0, rad=parseFloat(node.attrs.r)||0;
+  const line = new Line(cx,cy,cx+rad,cy).attrs({stroke:'var(--hlight2)', 'stroke-width':1/scale}).appendTo(editLayer.handlesG);
+  const centerDot = new El('circle', {cx, cy, r, fill:'var(--hlight)', stroke:'black', 'stroke-width':1/scale, class:'path-handle'}).appendTo(editLayer.handlesG);
+  const radiusDot = new El('circle', {cx:cx+rad, cy, r, fill:'var(--hlight2)', stroke:'black', 'stroke-width':1/scale, class:'path-handle'}).appendTo(editLayer.handlesG);
+  centerDot.addEventListener('pointerdown', e=>{
+    e.stopPropagation();
+    centerDot.setPointerCapture(e.pointerId);
+    const move = ev=>{
+      const local = clientToLocal(ev.clientX, ev.clientY, editLayer.matrix);
+      const nx = roundToFraction(local.x), ny = roundToFraction(local.y);
+      node.attrs.cx=nx; node.attrs.cy=ny;
+      el.setAttribute('cx',nx); el.setAttribute('cy',ny);
+      const rr = parseFloat(node.attrs.r)||0;
+      centerDot.setAttribute('cx',nx); centerDot.setAttribute('cy',ny);
+      radiusDot.setAttribute('cx',nx+rr); radiusDot.setAttribute('cy',ny);
+      line.setAttribute('x1',nx); line.setAttribute('y1',ny); line.setAttribute('x2',nx+rr); line.setAttribute('y2',ny);
+    };
+    const up = ()=>{ centerDot.removeEventListener('pointermove',move); centerDot.removeEventListener('pointerup',up); renderProperties(); syncCodeViewIfActive(); };
+    centerDot.addEventListener('pointermove', move);
+    centerDot.addEventListener('pointerup', up);
+  });
+  radiusDot.addEventListener('pointerdown', e=>{
+    e.stopPropagation();
+    radiusDot.setPointerCapture(e.pointerId);
+    const move = ev=>{
+      const local = clientToLocal(ev.clientX, ev.clientY, editLayer.matrix);
+      const ccx = parseFloat(node.attrs.cx)||0, ccy = parseFloat(node.attrs.cy)||0;
+      const nr = roundToFraction(Math.max(0, Math.hypot(local.x-ccx, local.y-ccy)));
+      node.attrs.r = nr;
+      el.setAttribute('r', nr);
+      radiusDot.setAttribute('cx', ccx+nr); radiusDot.setAttribute('cy', ccy);
+      line.setAttribute('x2', ccx+nr); line.setAttribute('y2', ccy);
+    };
+    const up = ()=>{ radiusDot.removeEventListener('pointermove',move); radiusDot.removeEventListener('pointerup',up); renderProperties(); syncCodeViewIfActive(); };
+    radiusDot.addEventListener('pointermove', move);
+    radiusDot.addEventListener('pointerup', up);
+  });
+}
+function renderHandles(node, el){
+  if (!editLayer) return;
+  if (editLayer.objectMode) { updatePathToolsState(node); updateDPopup(node); return; }
+  editLayer.handlesG.innerHTML = '';
+  editLayer.cmds = null; editLayer.points = []; editLayer.pointEls = []; editLayer.linesFromAnchor = {};
+  if (node.type==='path') renderPathHandles(node, el);
+  else if (node.type==='rect') renderRectHandles(node, el);
+  else if (node.type==='circle') renderCircleHandles(node, el);
+  updatePathToolsState(node);
+  updateDPopup(node);
+}
+// Object mode: drag the shape itself to translate it. Works generically for
+// any node type; snapshots the original geometry at drag start so the delta
+// (from pointer-down position) is applied to a fixed baseline each frame,
+// instead of compounding rounding error frame over frame.
+function applyTranslate(node, el, orig, dx, dy){
+  // Round the final absolute coordinate (not the delta) so the result always
+  // lands on the fraction grid regardless of the shape's original position —
+  // matching how dot-dragging snaps (it rounds the absolute local point too).
+  if (node.type==='circle' || node.type==='ellipse'){
+    const cx = roundToFraction((parseFloat(orig.attrs.cx)||0)+dx);
+    const cy = roundToFraction((parseFloat(orig.attrs.cy)||0)+dy);
+    node.attrs.cx = cx; node.attrs.cy = cy;
+    el.setAttribute('cx', cx); el.setAttribute('cy', cy);
+  } else if (node.type==='path'){
+    orig.pts.forEach(p=>p.set(roundToFraction(p.x+dx), roundToFraction(p.y+dy)));
+    const d = serializePathD(orig.cmds);
+    node.attrs.d = d;
+    el.setAttribute('d', d);
+  } else if ('xy' in orig){
+    const x = roundToFraction((parseFloat(orig.attrs.x)||0)+dx);
+    const y = roundToFraction((parseFloat(orig.attrs.y)||0)+dy);
+    node.attrs.x = x; node.attrs.y = y;
+    el.setAttribute('x', x); el.setAttribute('y', y);
+  } else {
+    const m = /translate\(\s*([-\d.]+)[ ,]+([-\d.]+)\s*\)/.exec(orig.attrs.transform||'');
+    const baseX = m ? parseFloat(m[1]) : 0, baseY = m ? parseFloat(m[2]) : 0;
+    const tx = roundToFraction(baseX+dx), ty = roundToFraction(baseY+dy);
+    node.attrs.transform = `translate(${tx},${ty})`;
+    el.setAttribute('transform', node.attrs.transform);
+  }
+}
+function attachObjectMoveEvents(el, node){
+  el.style.cursor = 'move';
+  const handler = e=>{
+    if (e.button!==0 && e.button!==1) return;
+    e.stopPropagation();
+    el.setPointerCapture(e.pointerId);
+    const startLocal = clientToLocal(e.clientX, e.clientY, editLayer.matrix);
+    let moved = false;
+    const orig = { attrs: {...node.attrs} };
+    if ('x' in node.attrs || 'y' in node.attrs) orig.xy = true;
+    if (node.type==='path'){ orig.cmds = parsePathD(node.attrs.d); orig.pts = pathPoints(orig.cmds); }
+    const move = ev=>{
+      moved = true;
+      const local = clientToLocal(ev.clientX, ev.clientY, editLayer.matrix);
+      applyTranslate(node, el, orig, local.x-startLocal.x, local.y-startLocal.y);
+    };
+    const up = ()=>{
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', up);
+      if (moved) { renderProperties(); syncCodeViewIfActive(); }
+    };
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+  };
+  el.addEventListener('pointerdown', handler);
+  return handler;
+}
+function buildEditLayer(el, node){
+  const matrix = svg.getScreenCTM().inverse().multiply(el.getScreenCTM());
+  if (editMode==='object'){
+    const handler = attachObjectMoveEvents(el, node);
+    editLayer = { matrix, objectMode:true, el, handler };
+    updatePathToolsState(node);
+    updateDPopup(node);
+    return;
+  }
+  const blocker = new Rect(canvasW, canvasH, 0, 0).attrs({fill:'transparent', 'pointer-events':'all', id:'editBlocker'}).appendTo(svg);
+  const handlesG = new El('g', {id:'editHandles'}).appendTo(svg);
+  handlesG.setAttribute('transform', `matrix(${matrix.a},${matrix.b},${matrix.c},${matrix.d},${matrix.e},${matrix.f})`);
+  editLayer = { blocker, handlesG, matrix };
+  if (node.type==='path'){
+    blocker.addEventListener('pointermove', e=>{
+      const local = clientToLocal(e.clientX, e.clientY, editLayer.matrix);
+      const scale = Math.hypot(editLayer.matrix.a, editLayer.matrix.b) || 1;
+      const cmds = editLayer.cmds || parsePathD(node.attrs.d);
+      blocker.style.cursor = pathHitTest(cmds, local, 6/scale) ? 'crosshair' : '';
+    });
+  }
+  renderHandles(node, el);
+}
+// Double-click on a path's line/curve inserts a new point exactly there.
+// Straight segments split cleanly; cubic segments use De Casteljau
+// subdivision so the curve's rendered shape doesn't change.
+function handlePathDblClick(e, node, el){
+  const local = clientToLocal(e.clientX, e.clientY, editLayer.matrix);
+  const scale = Math.hypot(editLayer.matrix.a, editLayer.matrix.b) || 1;
+  const cmds = editLayer.cmds || parsePathD(node.attrs.d);
+  const hit = pathHitTest(cmds, local, 10/scale);
+  if (!hit) return;
+  let targetX, targetY;
+  if (hit.kind==='cubic'){
+    const { left, right } = splitCubic(hit.p0, hit.p1, hit.p2, hit.p3, hit.t);
+    targetX = roundToFraction(left[3].x); targetY = roundToFraction(left[3].y);
+    cmds.splice(hit.ci, 1,
+      { cmd:'C', nums:[roundToFraction(left[1].x),roundToFraction(left[1].y),roundToFraction(left[2].x),roundToFraction(left[2].y), targetX, targetY] },
+      { cmd:'C', nums:[roundToFraction(right[1].x),roundToFraction(right[1].y),roundToFraction(right[2].x),roundToFraction(right[2].y),roundToFraction(right[3].x),roundToFraction(right[3].y)] }
+    );
+  } else {
+    targetX = roundToFraction(hit.x); targetY = roundToFraction(hit.y);
+    insertPointOnLineHit(cmds, hit, targetX, targetY);
+  }
+  const d = serializePathD(cmds);
+  node.attrs.d = d;
+  el.setAttribute('d', d);
+  const newPts = pathPoints(cmds);
+  const newIdx = newPts.findIndex(p=>p.type==='anchor' && Math.abs(p.x-targetX)<1e-3 && Math.abs(p.y-targetY)<1e-3);
+  selectedDotIndex = newIdx>=0 ? newIdx : null;
+  secondarySelectedDotIndex = null;
+  renderHandles(node, el);
+  renderProperties();
+  syncCodeViewIfActive();
+}
+function refreshEditLayerTransform(){
+  if (!editLayer || !selected) return;
+  const el = docG.querySelector(`[data-id="${selected}"]`);
+  if (!el) { clearEditLayer(); return; }
+  editLayer.matrix = svg.getScreenCTM().inverse().multiply(el.getScreenCTM());
+  if (editLayer.objectMode) return;
+  editLayer.blocker.setAttribute('width', canvasW);
+  editLayer.blocker.setAttribute('height', canvasH);
+  editLayer.handlesG.setAttribute('transform', `matrix(${editLayer.matrix.a},${editLayer.matrix.b},${editLayer.matrix.c},${editLayer.matrix.d},${editLayer.matrix.e},${editLayer.matrix.f})`);
+  renderHandles(findNode(selected), el);
+}
+function updateEditLayer(){
+  clearEditLayer();
+  selectedDotIndex = null;
+  secondarySelectedDotIndex = null;
+  if (!selected) { pathTools.style.display = 'none'; dPopup.style.display = 'none'; return; }
+  const el = docG.querySelector(`[data-id="${selected}"]`);
+  const node = findNode(selected);
+  if (!el || !node) { pathTools.style.display = 'none'; dPopup.style.display = 'none'; return; }
+  bringToFront(el);
+  buildEditLayer(el, node);
+}
+function refreshHandlesIfSelected(node){
+  if (!editLayer || selected!==node.id) return;
+  const el = docG.querySelector(`[data-id="${node.id}"]`);
+  if (el) renderHandles(node, el);
+}
+
+addDotBtn.addEventListener('click', ()=>{
+  const node = selected && findNode(selected);
+  const el = node && docG.querySelector(`[data-id="${node.id}"]`);
+  if (!node || !el || node.type!=='path' || !editLayer) return;
+  const cmds = editLayer.cmds || parsePathD(node.attrs.d);
+  const pts = editLayer.points && editLayer.points.length ? editLayer.points : pathPoints(cmds);
+  let newX, newY, insertAfterCi;
+  if (selectedDotIndex!=null && pts[selectedDotIndex]){
+    const base = pts[selectedDotIndex];
+    const nextAnchor = pts.slice(selectedDotIndex+1).find(p=>p.type==='anchor');
+    if (nextAnchor) { newX = (base.x+nextAnchor.x)/2; newY = (base.y+nextAnchor.y)/2; }
+    else { newX = base.x+20; newY = base.y+20; }
+    insertAfterCi = base.ci;
+  } else {
+    const lastAnchor = [...pts].reverse().find(p=>p.type==='anchor');
+    if (lastAnchor) { newX = lastAnchor.x+20; newY = lastAnchor.y+20; insertAfterCi = cmds.length-1; }
+    else { newX = 0; newY = 0; insertAfterCi = -1; }
+  }
+  newX = roundToFraction(newX); newY = roundToFraction(newY);
+  cmds.splice(insertAfterCi+1, 0, { cmd:'L', nums:[newX, newY] });
+  const d = serializePathD(cmds);
+  node.attrs.d = d;
+  el.setAttribute('d', d);
+  const newPts = pathPoints(cmds);
+  const newIdx = newPts.findIndex(p=>p.type==='anchor' && Math.abs(p.x-newX)<1e-6 && Math.abs(p.y-newY)<1e-6);
+  selectedDotIndex = newIdx>=0 ? newIdx : null;
+  renderHandles(node, el);
+  renderProperties();
+  syncCodeViewIfActive();
+});
+delDotBtn.addEventListener('click', ()=>{
+  const node = selected && findNode(selected);
+  const el = node && docG.querySelector(`[data-id="${node.id}"]`);
+  if (!node || !el || node.type!=='path' || !editLayer || selectedDotIndex==null) return;
+  const cmds = editLayer.cmds;
+  const p = editLayer.points[selectedDotIndex];
+  if (!p || p.type!=='anchor') return;
+  removePointFromCommand(cmds, p);
+  const d = serializePathD(cmds);
+  node.attrs.d = d;
+  el.setAttribute('d', d);
+  selectedDotIndex = null;
+  renderHandles(node, el);
+  renderProperties();
+  syncCodeViewIfActive();
+});
+// Splits the path at the selected anchor: duplicates that point as a fresh
+// "M" (moveto) right there, so the path becomes two independent subpaths
+// joined only visually at that shared coordinate — not a new point offset
+// elsewhere. If the anchor sits mid-way through a multi-point M/L group, the
+// group is split around it the same way convertSegmentToCurve does.
+splitPathBtn.addEventListener('click', ()=>{
+  const node = selected && findNode(selected);
+  const el = node && docG.querySelector(`[data-id="${node.id}"]`);
+  if (!node || !el || node.type!=='path' || !editLayer || selectedDotIndex==null) return;
+  const cmds = editLayer.cmds || parsePathD(node.attrs.d);
+  const pts = editLayer.points && editLayer.points.length ? editLayer.points : pathPoints(cmds);
+  const base = pts[selectedDotIndex];
+  if (!base || base.type!=='anchor') return;
+  const tc = cmds[base.ci];
+  const x = roundToFraction(base.x), y = roundToFraction(base.y);
+  const mCmd = { cmd:'M', nums:[x, y] };
+  if (tc.nums.length === base.numStep){
+    // the dot's own command is already standalone: just retype it as M
+    cmds[base.ci] = mCmd;
+  } else {
+    // mid-group: the selected point itself becomes the M (not duplicated) —
+    // "before" excludes it, "after" (unchanged) continues from it
+    const before = tc.nums.slice(0, base.numIndex);
+    const after = tc.nums.slice(base.numIndex + base.numStep);
+    const afterCmd = tc.cmd.toUpperCase()==='M' ? (tc.cmd===tc.cmd.toUpperCase() ? 'L' : 'l') : tc.cmd;
+    const replacement = [];
+    if (before.length) replacement.push({ cmd: tc.cmd, nums: before });
+    replacement.push(mCmd);
+    if (after.length) replacement.push({ cmd: afterCmd, nums: after });
+    cmds.splice(base.ci, 1, ...replacement);
+  }
+  const d = serializePathD(cmds);
+  node.attrs.d = d;
+  el.setAttribute('d', d);
+  const newPts = pathPoints(cmds);
+  const newIdx = newPts.findIndex(p=>p.type==='anchor' && Math.abs(p.x-x)<1e-6 && Math.abs(p.y-y)<1e-6 && cmds[p.ci].cmd.toUpperCase()==='M');
+  selectedDotIndex = newIdx>=0 ? newIdx : selectedDotIndex;
+  secondarySelectedDotIndex = null;
+  renderHandles(node, el);
+  renderProperties();
+  syncCodeViewIfActive();
+});
+toggleDPopupBtn.addEventListener('click', ()=>{
+  showDPopup = !showDPopup;
+  const node = selected && findNode(selected);
+  updateDPopup(node);
+});
+
+const defaultAttrs = {
+  g: {},
+  path: { d:'M0,0 50,50', stroke:'black', 'stroke-width':'1', fill:'none' },
+  text: { x:'10', y:'20', fill:'black' },
+  circle: { cx:'40', cy:'40', r:'20', fill:'#ccc' },
+  rect: { x:'10', y:'10', width:'50', height:'30', fill:'#ccc' }
+};
+const defaultPropsEnabled = document.getElementById('defaultPropsEnabled');
+const defaultFillColor = document.getElementById('defaultFillColor');
+const defaultFillText = document.getElementById('defaultFillText');
+const defaultStrokeColor = document.getElementById('defaultStrokeColor');
+const defaultStrokeText = document.getElementById('defaultStrokeText');
+const defaultStrokeWidth = document.getElementById('defaultStrokeWidth');
+const defaultPropsTypes = ['circle', 'rect', 'path'];
+defaultFillColor.addEventListener('input', ()=>{ defaultFillText.value = defaultFillColor.value; });
+defaultStrokeColor.addEventListener('input', ()=>{ defaultStrokeText.value = defaultStrokeColor.value; });
+document.querySelectorAll('header [data-add]').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    const type = btn.dataset.add;
+    const attrs = {...defaultAttrs[type]};
+    if (defaultPropsEnabled.checked && defaultPropsTypes.includes(type)){
+      attrs.fill = defaultFillText.value;
+      attrs.stroke = defaultStrokeText.value;
+      attrs['stroke-width'] = defaultStrokeWidth.value;
+    }
+    const node = { id:newId(), type, name:type, attrs };
+    if (type==='g') node.children = [];
+    if (type==='text') node.text = 'text';
+    doc.children.push(node);
+    renderDoc(); renderTree(); selectNode(node.id);
+  });
+});
+document.querySelectorAll('[data-move-node]').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    if (!selected) return;
+    const dir = btn.dataset.moveNode;
+    if (dir==='up') moveSibling(selected, -1);
+    else if (dir==='down') moveSibling(selected, 1);
+    else if (dir==='left') unnest(selected);
+    else if (dir==='right') nestUnderPrevious(selected);
+  });
+});
+// Mirrors a path's own points around its bounding-box center. Symmetric
+// primitives (rect/circle) are a geometric no-op flipped around their own
+// center, so this only does something for path for now.
+function flipNode(node, el, axis){
+  if (!node || node.type!=='path') return;
+  const cmds = parsePathD(node.attrs.d);
+  const pts = pathPoints(cmds);
+  if (!pts.length) return;
+  const coords = pts.map(p=>axis==='x'?p.x:p.y);
+  const center = (Math.min(...coords)+Math.max(...coords))/2;
+  pts.forEach(p=>{
+    const nx = axis==='x' ? roundToFraction(2*center-p.x) : p.x;
+    const ny = axis==='y' ? roundToFraction(2*center-p.y) : p.y;
+    p.set(nx, ny);
+  });
+  const d = serializePathD(cmds);
+  node.attrs.d = d;
+  el.setAttribute('d', d);
+  refreshHandlesIfSelected(node);
+  renderProperties();
+  syncCodeViewIfActive();
+}
+document.querySelectorAll('[data-ops]').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    const node = selected && findNode(selected);
+    const el = node && docG.querySelector(`[data-id="${node.id}"]`);
+    if (!node || !el) return;
+    flipNode(node, el, btn.dataset.ops==='flip-h' ? 'x' : 'y');
+  });
+});
+
+// --- svg <-> json ---
+const docWidthInput = document.getElementById('docWidthInput');
+const docHeightInput = document.getElementById('docHeightInput');
+const docViewboxInput = document.getElementById('docViewboxInput');
+function setPageSize(w, h){
+  pageW = w; pageH = h;
+  frameRect.setAttribute('width', w);
+  frameRect.setAttribute('height', h);
+  docWidthInput.value = w;
+  docHeightInput.value = h;
+  docViewboxInput.value = `0 0 ${w} ${h}`;
+  cam.x = (canvasW-w)/2; cam.y = (canvasH-h)/2; cam.scale = 1;
+  applyCam();
+}
+// Live page-frame resize from the Document panel: keeps the current
+// pan/zoom (unlike setPageSize, which is for loading a whole new document)
+// so typing a new width/height doesn't jump the canvas around.
+function applyPageSizeLive(w, h){
+  if (!isFinite(w) || !isFinite(h) || w<=0 || h<=0) return;
+  pageW = w; pageH = h;
+  frameRect.setAttribute('width', w);
+  frameRect.setAttribute('height', h);
+  docWidthInput.value = w;
+  docHeightInput.value = h;
+  docViewboxInput.value = `0 0 ${w} ${h}`;
+  drawRuler(rulerTop, canvasW, 'x');
+  drawRuler(rulerLeft, canvasH, 'y');
+  refreshEditLayerTransform();
+  syncCodeViewIfActive();
+}
+docWidthInput.addEventListener('keyup', ()=>{
+  applyPageSizeLive(parseFloat(docWidthInput.value), pageH);
+});
+docHeightInput.addEventListener('keyup', ()=>{
+  applyPageSizeLive(pageW, parseFloat(docHeightInput.value));
+});
+docViewboxInput.addEventListener('keyup', ()=>{
+  const parts = docViewboxInput.value.trim().split(/\s+/).map(Number);
+  if (parts.length!==4 || parts.some(n=>!isFinite(n))) return;
+  applyPageSizeLive(parts[2], parts[3]);
+});
+function parseSvgText(svgText){
+  return svgParser.parseSvgText(svgText, { defaultW:pageW, defaultH:pageH, skipIds:['svg_frame'] });
+}
+function applyParsed({w, h, children}){
+  doc = { children };
+  selected = null;
+  setPageSize(w, h);
+  renderDoc(); renderTree(); renderProperties();
+}
+// Lighter re-apply for edits to the *same* document (typing in #codeWrap, or
+// leaving code view): keeps the current selection/camera instead of resetting
+// them, so live-typing doesn't lose your place or jump the canvas around.
+function applySourceEdit({w, h, children}){
+  doc = { children };
+  if (selected && !findNode(selected)) selected = null;
+  pageW = w; pageH = h;
+  frameRect.setAttribute('width', w);
+  frameRect.setAttribute('height', h);
+  docWidthInput.value = w;
+  docHeightInput.value = h;
+  docViewboxInput.value = `0 0 ${w} ${h}`;
+  renderDoc(); renderTree(); renderProperties();
+}
+function loadSvgSource(svgText){
+  const result = parseSvgText(svgText);
+  if (!result) { alert('Could not parse SVG file'); return; }
+  applyParsed(result);
+}
+function applyCodeEdits(){
+  const result = parseSvgText(codeTA.value);
+  if (result) applySourceEdit(result);
+}
+document.getElementById('fileInput').addEventListener('change', e=>{
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => loadSvgSource(reader.result);
+  reader.readAsText(file);
+});
+
+function serializeSvg(){
+  return svgParser.serializeSvg(doc.children, { width:pageW, height:pageH });
+}
+document.getElementById('downloadBtn').addEventListener('click', ()=>{
+  const blob = new Blob([serializeSvg()], {type:'image/svg+xml'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'drawing.svg';
+  a.click();
+  URL.revokeObjectURL(url);
+});
+
+const codeTA = document.getElementById('code');
+const codeHL = document.querySelector('#codeHighlight code');
+function highlightCode(){
+  codeHL.textContent = codeTA.value;
+  delete codeHL.dataset.highlighted;
+  hljs.highlightElement(codeHL);
+  syncCodeScroll();
+}
+function syncCodeScroll(){
+  codeHL.parentElement.scrollTop = codeTA.scrollTop;
+  codeHL.parentElement.scrollLeft = codeTA.scrollLeft;
+}
+function refreshCodeView(){
+  codeTA.value = serializeSvg();
+  highlightCode();
+}
+codeTA.addEventListener('input', ()=>{
+  highlightCode();
+  suppressCodeSync = true;
+  applyCodeEdits();
+  suppressCodeSync = false;
+});
+codeTA.addEventListener('scroll', syncCodeScroll);
+
+renderDoc();
+renderTree();
+
+const rulerTop = document.getElementById('ruler_top');
+const rulerLeft = document.getElementById('ruler_left');
+const canvasRect = svg.getBoundingClientRect();
+let canvasW = canvasRect.width, canvasH = canvasRect.height;
+svg.setAttribute('viewBox', `0 0 ${canvasW} ${canvasH}`);
+rulerTop.setAttribute('viewBox', `0 0 ${canvasW} 20`);
+rulerLeft.setAttribute('viewBox', `0 0 20 ${canvasH}`);
+function syncCanvasSize(){
+  const rect = svg.getBoundingClientRect();
+  canvasW = rect.width; canvasH = rect.height;
+  svg.setAttribute('viewBox', `0 0 ${canvasW} ${canvasH}`);
+  rulerTop.setAttribute('viewBox', `0 0 ${canvasW} 20`);
+  rulerLeft.setAttribute('viewBox', `0 0 20 ${canvasH}`);
+  applyCam();
+}
+
+let cam = {x:(canvasW-pageW)/2, y:(canvasH-pageH)/2, scale:1};
+const zoomInput = document.getElementById('zoomLevel');
+
+function niceStep(px){
+  const raw = px/cam.scale;
+  const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const norm = raw/mag;
+  return (norm<2 ? 1 : norm<5 ? 2 : 5)*mag;
+}
+function drawRuler(el, size, axis){
+  el.innerHTML = '';
+  const step = niceStep(60);
+  const origin = axis==='x' ? cam.x : cam.y;
+  const start = Math.floor(-origin/cam.scale/step)*step;
+  const end = (size-origin)/cam.scale;
+  const pageLen = (axis==='x' ? pageW : pageH) * cam.scale;
+  if (axis==='x') new Rect(pageLen, 20, origin, 0).attr('fill','#00000090').appendTo(el);
+  else new Rect(20, pageLen, 0, origin).attr('fill','#00000090').appendTo(el);
+  for (let v=start; v<=end; v+=step) {
+    const s = origin + v*cam.scale;
+    if (axis==='x') new Line(s,12,s,20).attr('stroke','#888').appendTo(el);
+    else new Line(12,s,20,s).attr('stroke','#888').appendTo(el);
+    const t = axis==='x'
+      ? new Text(s+2,10,Math.round(v)).attrs({fill:'#aaa','font-size':'9'})
+      : new Text(10,s-2,Math.round(v)).attrs({fill:'#aaa','font-size':'9',transform:`rotate(-90 10 ${s-2})`});
+    t.appendTo(el);
+  }
+}
+function applyCam(){
+  docG.setAttribute('transform', `translate(${cam.x},${cam.y}) scale(${cam.scale})`);
+  zoomInput.value = Math.round(cam.scale*100)+'%';
+  drawRuler(rulerTop, canvasW, 'x');
+  drawRuler(rulerLeft, canvasH, 'y');
+  refreshEditLayerTransform();
+}
+function zoomTo(newScale, cx, cy){
+  newScale = Math.min(Math.max(newScale, 0.02), 50);
+  if (cx===undefined) cx = canvasW/2;
+  if (cy===undefined) cy = canvasH/2;
+  const dx = (cx-cam.x)/cam.scale, dy = (cy-cam.y)/cam.scale;
+  cam.scale = newScale;
+  cam.x = cx - dx*cam.scale;
+  cam.y = cy - dy*cam.scale;
+  applyCam();
+}
+applyCam();
+
+// Pinch (trackpads report pinch-zoom as wheel+ctrlKey; also lets mouse users
+// zoom with ctrl/cmd+wheel) zooms; plain scroll pans the working area instead,
+// so drag ("grab") is free to mean "move the selected object" without also
+// meaning "pan the canvas".
+svg.addEventListener('wheel', e=>{
+  e.preventDefault();
+  if (e.ctrlKey || e.metaKey) {
+    const rect = svg.getBoundingClientRect();
+    const mx = e.clientX-rect.left, my = e.clientY-rect.top;
+    zoomTo(cam.scale*(e.deltaY>0?1/1.1:1.1), mx, my);
+  } else {
+    let dx = e.deltaX, dy = e.deltaY;
+    if (e.shiftKey && dx===0) { dx = dy; dy = 0; }
+    cam.x -= dx;
+    cam.y -= dy;
+    applyCam();
+  }
+}, {passive:false});
+
+// Attached once at the svg level (not per-blocker-instance): when the
+// blocker has pointer capture, real double-click events can retarget to
+// `svg` instead of bubbling from the blocker, so a per-instance listener
+// on the blocker itself unreliably misses genuine double-clicks.
+// Handles double-click-on-a-line/curve (insert point). Double-click-on-a-dot
+// (toggle curve) is handled separately in attachDotEvents via manual
+// pointerup timing — native dblclick doesn't reliably fire once the dot has
+// taken pointer capture on itself, but it does fire fine for the blocker.
+svg.addEventListener('dblclick', e=>{
+  if (!editLayer || editLayer.objectMode || !selected) return;
+  const node = findNode(selected);
+  if (!node || node.type!=='path') return;
+  const el = docG.querySelector(`[data-id="${node.id}"]`);
+  if (!el) return;
+  handlePathDblClick(e, node, el);
+});
+
+let pan = null;
+svg.addEventListener('pointerdown', e=>{
+  if (e.button===0 || e.button===1) {
+    const targetEl = e.target.closest('[data-id]');
+    pan = {startX:e.clientX, startY:e.clientY, targetEl, moved:false};
+    svg.setPointerCapture(e.pointerId);
+  }
+});
+svg.addEventListener('pointermove', e=>{
+  if (!pan) return;
+  if (Math.abs(e.clientX-pan.startX)>6 || Math.abs(e.clientY-pan.startY)>6) pan.moved = true;
+});
+function endPan(){
+  if (pan && !pan.moved) {
+    if (!pan.targetEl && trySelectLineEndpoints(pan.startX, pan.startY)) { pan = null; return; }
+    selectNode(pan.targetEl ? pan.targetEl.dataset.id : null);
+  }
+  pan = null;
+}
+// A plain click that lands on a path's line/curve (not a dot) selects both of
+// that segment's endpoint dots, so their orange border + any curve handles
+// show together. Returns false (letting the normal deselect happen) if the
+// click wasn't near a path segment.
+function trySelectLineEndpoints(clientX, clientY){
+  if (!editLayer || editLayer.objectMode || !selected) return false;
+  const node = findNode(selected);
+  if (!node || node.type!=='path') return false;
+  const local = clientToLocal(clientX, clientY, editLayer.matrix);
+  const scale = Math.hypot(editLayer.matrix.a, editLayer.matrix.b) || 1;
+  const cmds = editLayer.cmds || parsePathD(node.attrs.d);
+  const hit = pathHitTest(cmds, local, 6/scale);
+  if (!hit) return false;
+  const pts = editLayer.points || pathPoints(cmds);
+  const [fromPt, toPt] = hit.kind==='cubic' ? [hit.p0, hit.p3] : [hit.from, hit.to];
+  const fromIdx = findAnchorIndexNear(pts, fromPt.x, fromPt.y);
+  const toIdx = findAnchorIndexNear(pts, toPt.x, toPt.y);
+  if (fromIdx<0 || toIdx<0) return false;
+  selectedDotIndex = fromIdx;
+  secondarySelectedDotIndex = toIdx;
+  const el = docG.querySelector(`[data-id="${node.id}"]`);
+  renderHandles(node, el);
+  return true;
+}
+svg.addEventListener('pointerup', endPan);
+svg.addEventListener('pointercancel', ()=>{ pan=null; });
+
+document.getElementById('zoomIn').onclick = ()=> zoomTo(cam.scale*1.2);
+document.getElementById('zoomOut').onclick = ()=> zoomTo(cam.scale/1.2);
+zoomInput.addEventListener('change', ()=>{
+  const pct = parseFloat(zoomInput.value)||100;
+  zoomTo(pct/100);
+});
+
+const separator = document.querySelector('.separator');
+let navDrag = null;
+separator.addEventListener('pointerdown', e=>{
+  navDrag = { startX: e.clientX, startWidth: document.querySelector('nav').getBoundingClientRect().width };
+  separator.setPointerCapture(e.pointerId);
+  document.body.style.cursor = 'col-resize';
+  document.body.style.userSelect = 'none';
+});
+separator.addEventListener('pointermove', e=>{
+  if (!navDrag) return;
+  const newWidth = Math.min(Math.max(navDrag.startWidth + (navDrag.startX-e.clientX), 220), window.innerWidth*0.6);
+  document.body.style.gridTemplateColumns = `1fr auto ${newWidth}px`;
+  syncCanvasSize();
+});
+function endNavDrag(){
+  navDrag = null;
+  document.body.style.cursor = '';
+  document.body.style.userSelect = '';
+}
+separator.addEventListener('pointerup', endNavDrag);
+separator.addEventListener('pointercancel', endNavDrag);
+window.addEventListener('resize', syncCanvasSize);
+</script>

@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=1920, user-scalable=no">
+    <title>Aksara IPTV</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <!-- AVPlay surface (real TV). The html5 video is the fallback for browser dev. -->
+    <object id="av-player" type="application/avplayer"></object>
+    <video id="html5-player" autoplay></video>
+
+    <div id="channel-list" class="hidden">
+        <div id="channel-list-title">Channels</div>
+        <ul id="channel-items"></ul>
+    </div>
+
+    <div id="settings" class="hidden">
+        <div id="settings-title">Settings</div>
+        <label for="setting-url">Playlist URL (raw .m3u)</label>
+        <input id="setting-url" type="text" value="https://linheriawan.github.io/iptv.m3u">
+        <label for="setting-epg">EPG URL (XMLTV .xml or .json) &mdash; optional</label>
+        <input id="setting-epg" type="text" placeholder="https://.../guide.xml">
+        <div class="btn-row">
+            <button id="setting-save">Save &amp; Reload</button>
+            <button id="setting-cancel">Cancel</button>
+        </div>
+        <div class="settings-note">If EPG URL is empty, the url-tvg address from the playlist header is used (when present).</div>
+        <div id="controls-help">
+            <div id="controls-help-title">Remote controls</div>
+            <ul>
+                <li><b>&#9650; / OK</b> &mdash; channel list</li>
+                <li><b>&#9660;</b> &mdash; programme info (EPG)</li>
+                <li><b>&#9664;</b> &mdash; aspect ratio</li>
+                <li><b>&#9654;</b> &mdash; this settings panel</li>
+                <li><b>CH + / &minus;</b> &mdash; change channel</li>
+                <li><b>BACK</b> &mdash; close panel / exit app</li>
+            </ul>
+        </div>
+    </div>
+
+    <div id="exit-confirm" class="hidden">
+        <div id="exit-box">
+            <div id="exit-msg">Exit Aksara IPTV?</div>
+            <div class="btn-row">
+                <button id="exit-yes">Yes</button>
+                <button id="exit-no">No</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="epg-panel" class="hidden">
+        <div id="epg-panel-title"></div>
+        <ul id="epg-panel-items"></ul>
+    </div>
+
+    <div id="info-bar" class="hidden">
+        <div id="info-head">
+            <span id="info-name"></span>
+            <span id="info-mode"></span>
+        </div>
+        <div id="epg-now"></div>
+        <div id="epg-next"></div>
+    </div>
+
+    <div id="toast" class="hidden"></div>
+
+    <script src="js/playlist.js"></script>
+    <script src="js/epg.js"></script>
+    <script src="js/player.js"></script>
+    <script src="js/main.js"></script>
+    <script src="js/remote.js"></script>
+</body>
+</html>

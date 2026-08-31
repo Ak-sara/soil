@@ -1,0 +1,341 @@
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+html, body {
+    width: 100%;
+    height: 100%;
+    background: #000;
+    color: #eee;
+    font-family: "Helvetica Neue", Arial, sans-serif;
+    overflow: hidden;
+}
+
+#av-player,
+#html5-player {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: #000;
+}
+
+#html5-player {
+    object-fit: contain;
+    display: none;
+}
+
+.hidden {
+    display: none !important;
+}
+
+/* ---- channel list overlay (right side) ---- */
+#channel-list {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 480px;
+    height: 100%;
+    background: rgba(10, 10, 20, 0.88);
+    padding: 30px 0;
+    z-index: 10;
+    overflow: hidden;
+}
+
+#channel-list-title {
+    font-size: 34px;
+    font-weight: bold;
+    padding: 0 30px 20px;
+    color: #8ab4ff;
+}
+
+#channel-items {
+    list-style: none;
+    height: calc(100% - 70px);
+    overflow: hidden;
+}
+
+#channel-items li {
+    font-size: 28px;
+    padding: 14px 30px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: #ccc;
+}
+
+#channel-items li.focused {
+    background: #2b5cd9;
+    color: #fff;
+    border-radius: 6px;
+}
+
+#channel-items li.playing::before {
+    content: "▶ ";
+    color: #6fe08f;
+}
+
+#channel-items li .epg-badge {
+    float: right;
+    font-size: 15px;
+    line-height: 1;
+    color: #6fe08f;
+    border: 1px solid #6fe08f;
+    border-radius: 4px;
+    padding: 4px 7px;
+    margin: 6px 0 0 12px;
+}
+
+#channel-items li.focused .epg-badge {
+    color: #fff;
+    border-color: #fff;
+}
+
+/* ---- settings panel (left side) ---- */
+#settings {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 640px;
+    height: 100%;
+    background: rgba(10, 10, 20, 0.92);
+    padding: 20px;
+    z-index: 15;
+    overflow-y: auto;
+}
+
+#settings-title {
+    font-size: 34px;
+    font-weight: bold;
+    color: #8ab4ff;
+    margin-bottom: 10px;
+}
+
+#settings label {
+    display: block;
+    font-size: 20px;
+    color: #aaa;
+    margin-bottom: 10px;
+}
+
+#setting-url,#setting-epg {
+    width: 100%;
+    font-size: 20px;
+    padding: 10px;
+    background: #1a2030;
+    color: #fff;
+    border: 3px solid #333;
+    border-radius: 6px;
+}
+
+#setting-url:focus,#setting-epg:focus {
+    border-color: #2b5cd9;
+    outline: none;
+}
+
+.settings-note {
+    margin-top: .4em;
+    font-size: 18px;
+    color: #888;
+}
+
+/* ---- buttons (settings + exit dialog) ---- */
+/* no nested CSS here: Tizen TVs run old Chromium without nesting support */
+.btn-row {
+    margin-top: 10px;
+}
+
+.btn-row button {
+    padding: .1em .2em;
+    border-radius: .4em;
+}
+
+button {
+    font-size: 26px;
+    padding: 14px 34px;
+    margin-right: 20px;
+    background: #222a3d;
+    color: #ddd;
+    border: 3px solid transparent;
+    border-radius: 6px;
+}
+
+button:focus,
+button.focused {
+    background: #2b5cd9;
+    color: #fff;
+    outline: none;
+}
+
+/* ---- exit confirm dialog (topmost) ---- */
+#exit-confirm {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0, 0, 0, 0.6);
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+#exit-box {
+    background: rgba(15, 18, 30, 0.95);
+    padding: 50px 70px;
+    border-radius: 12px;
+    text-align: center;
+}
+
+#exit-msg {
+    font-size: 36px;
+    margin-bottom: 10px;
+}
+
+#exit-box button {
+    margin: 0 12px;
+}
+
+/* ---- info bar: channel + EPG now/next ---- */
+#info-bar {
+    position: absolute;
+    left: 60px;
+    right: 60px;
+    bottom: 60px;
+    padding: 22px 34px;
+    background: rgba(10, 10, 20, 0.82);
+    border-radius: 10px;
+    z-index: 20;
+}
+
+#info-head {
+    font-size: 34px;
+    font-weight: bold;
+    overflow: hidden;
+    margin-bottom: 10px;
+}
+
+#info-mode {
+    float: right;
+    color: #8ab4ff;
+    font-size: 26px;
+    font-weight: normal;
+    line-height: 40px;
+}
+
+#epg-now {
+    font-size: 28px;
+    color: #fff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#epg-next {
+    font-size: 24px;
+    color: #9ab;
+    margin-top: 6px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* ---- EPG schedule panel (bottom sheet, scrollable) ---- */
+#epg-panel {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 46%;
+    background: rgba(10, 10, 20, 0.92);
+    padding: 26px 60px;
+    z-index: 22;
+    overflow: hidden;
+}
+
+#epg-panel-title {
+    font-size: 30px;
+    font-weight: bold;
+    color: #8ab4ff;
+    margin-bottom: 16px;
+}
+
+#epg-panel-items {
+    list-style: none;
+    height: calc(100% - 60px);
+    overflow: hidden;
+}
+
+#epg-panel-items li {
+    font-size: 24px;
+    color: #ccc;
+    padding: 9px 16px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#epg-panel-items li.focused {
+    background: #2b5cd9;
+    color: #fff;
+    border-radius: 6px;
+}
+
+#epg-panel-items li.now {
+    color: #6fe08f;
+}
+
+#epg-panel-items li .epg-time {
+    display: inline-block;
+    min-width: 190px;
+    color: #8ab4ff;
+}
+
+#epg-panel-items li.now .epg-time {
+    color: #6fe08f;
+}
+
+/* ---- toast (short status messages) ---- */
+#toast {
+    position: absolute;
+    top: 50px;
+    right: 60px;
+    padding: 16px 28px;
+    background: rgba(10, 10, 20, 0.85);
+    border-radius: 8px;
+    font-size: 26px;
+    z-index: 30;
+}
+
+/* ---- controls help (inside settings) ---- */
+#controls-help {
+    margin-top: .4em;
+    border-top: 1px solid rgba(255, 255, 255, 0.15);
+    padding-top: .2em;
+}
+
+#controls-help-title {
+    font-size: 24px;
+    color: #8ab4ff;
+    margin-bottom: .2em;
+}
+
+#controls-help ul {
+    list-style: none;
+}
+
+#controls-help li {
+    font-size: 18px;
+    color: #aaa;
+    padding: 5px 0;
+}
+
+#controls-help b {
+    color: #ddd;
+    display: inline-block;
+    min-width: 130px;
+}

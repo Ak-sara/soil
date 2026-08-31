@@ -22,13 +22,18 @@ class SoilApi(
     private val fs: WebrootFs,
     private val plants: PlantRepository,
 ) {
-    /** [sub] is the path after `_api/` (e.g. "plants", "fs/list"); [param] reads a query value. */
-    fun handle(sub: String, param: (String) -> String?): Resolution = when (sub.trim('/')) {
+    /**
+     * [sub] is the path after `_api/` (e.g. "plants", "fs/list"); [param] reads a
+     * query value. [allowProxy] gates `/_api/proxy` — on for the in-app resolver,
+     * off for the LAN server so the phone isn't an open proxy on the network.
+     */
+    fun handle(sub: String, allowProxy: Boolean = true, param: (String) -> String?): Resolution = when (sub.trim('/')) {
         "plants" -> json(200, plantsJson())
         "fs", "fs/list" -> json(200, listJson(param("path").orEmpty()))
         "fs/stat" -> json(200, statJson(param("path").orEmpty()))
         "fs/exists" -> json(200, JSONObject().put("exists", fs.exists(param("path").orEmpty())).toString())
         "fs/read" -> readFile(param("path").orEmpty())
+        "proxy" -> if (allowProxy) StreamProxy.handle(param("url")) else json(403, """{"error":"proxy is in-app only"}""")
         else -> json(404, """{"error":"no such endpoint"}""")
     }
 
