@@ -6,13 +6,18 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<title>SVG Maker</title>
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<title>Code Editor</title>
+<link rel="stylesheet" href="vendor/atom-one-dark.min.css">
+<script src="vendor/highlight.min.js"></script>
 <link rel="stylesheet" href="svgIcon.css"/>
 <script>if (window.isTauri) document.documentElement.classList.add('tauri');</script>
 </head>
 <style>
+@font-face{
+  font-family: "Editor Mono";
+  src: url("vendor/JetBrainsMono-Regular.woff2") format("woff2");
+  font-weight: 400; font-display: block;
+}
 :root{
     --hlight:#F93;
     --hlight2:cyan;
@@ -30,33 +35,41 @@ body{
     "screen nav-size sidebar";
     background-color: #111;
 }
+body[data-mode="editor"]{
+    grid-template-columns: 1fr;
+    grid-template-areas: "header"
+    "toolbar"
+    "screen";
+}
 .tauri body{
     height:calc(100dvh - 2.8em); max-height:calc(100dvh - 2.8em);
 }
 body>*{min-height:0;}
 .separator{grid-area:nav-size;align-self:center;cursor:col-resize;
-    color: white; line-height: .8; width:.5em; margin: .2em -.5em .2em -.25em; }
-header{ grid-area:header;}
-.toolbar{grid-area:toolbar; }
-header,.toolbar{
+    color: #333; line-height: .8; width:.5em; margin: .2em -.5em .2em -.25em; }
+header{ grid-area:header;
     display: flex; flex-direction: row; gap:.5em;width:100%;
     background-color: #222;color:#999;border-radius:.5em;
 }
-header>div,
-.toolbar>div{
-    background-color: #333;
-    display:flex; align-items: center; gap:.3em; padding: .15em .4em;
+header>div{
+    background-color: #333; display:flex;align-items: center; gap:.3em; padding: .15em .4em;
 }
-header>div:first-child,
-.toolbar>div:first-child{border-radius: .5em 0 0 .5em;}
-header>div:last-child,
-.toolbar>div:last-child{margin-left:auto;border-radius: 0 .5em .5em 0;}
+.toolbar{grid-area:toolbar;
+    display: flex; flex-direction: column; gap:.1em;width:100%;
+    background-color: #222;color:#999;border-radius:.5em;
+}
+.toolbar>div{
+    background-color: #333; padding: .15em .4em;
+    display:grid; grid-template-rows:1fr;grid-template-columns: minmax(5vw,100px) auto;  gap:.3em; align-items: center;
+}
+
+header>div:first-child{border-radius: .5em 0 0 .5em;}
+header>div:last-child{margin-left:auto;border-radius: 0 .5em .5em 0;}
 
 button{ background: none;border-radius:.3em; padding:.1em .2em;border:1px solid #999;color:#EEE; }
 button .ic{background: #EEE;}
 button:hover{color:var(--hlight);border-color:var(--hlight);cursor:pointer; }
 button:hover .ic{background: var(--hlight);}
-
 main{
     grid-area:screen;
     position: relative;
@@ -71,18 +84,29 @@ details,main{background-color: #333;}
 details,summary{border-radius:.5em .5em 0 0;user-select: none;}
 main pre, main textarea{
     margin:0; padding:.5em .5em .5em calc(var(--gutter-w) + 1em); border:0; position:absolute; inset:0;
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 13px; line-height:1.4; white-space:pre;
+    font-size: 13px; line-height: 18px; white-space: pre;
+    font-kerning: none; font-variant-ligatures: none; text-rendering: optimizeSpeed;
+    tab-size: 2; -moz-tab-size: 2;
     background: transparent;
+    font-family: "Editor Mono";
 }
 main pre{ overflow:hidden; pointer-events:none; }
-main code.hljs{ padding:0; background:transparent; display:block; width: max-content;}
+main code.hljs{ padding:0; background:transparent; display:block; width: max-content; margin-bottom: 1.3rem;}
 main textarea{ overflow:auto; resize:none; color:transparent; caret-color:#fff; }
+/* Tokens in the highlight overlay may carry colour only — never metrics. */
+main #codeHighlight code *{
+    font: inherit !important;
+    font-style: normal !important;
+    font-weight: normal !important;
+    font-kerning: none !important;
+    font-variant-ligatures: none !important;
+    letter-spacing: 0 !important;
+}
 #lineNumbers{
     position:absolute; top:0; bottom:0; left:0; width:calc(var(--gutter-w) + .5em);
     padding:.5em .5em 0 0; box-sizing:border-box;
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 13px; line-height:1.4; text-align:right; white-space:pre;
+    font-family: "Editor Mono";
+    font-size: 13px; line-height: 18px; text-align:right; white-space:pre;
     color:#666; background:#2a2a2a; border-right:1px solid #444;
     overflow:hidden; user-select:none; pointer-events:none;
 }
@@ -95,13 +119,11 @@ nav>details:first-of-type ul{flex:1;min-height:0;overflow: auto;}
 @supports selector(::details-content) {
     nav>details:first-of-type::details-content{display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden;}
 }
-details{
-    color:#EEE;
-}
+body[data-mode="editor"]>nav,
+body[data-mode="editor"]>.separator{display: none;}
+details{ color:#EEE; }
 details>*{padding: .2em; }
-summary{
-    background-color: #444;
-}
+summary{ background-color: #444; }
 summary:hover{cursor:pointer;background-color: #555;}
 summary>*:nth-child(n+1){float:right}
 label,button{white-space: nowrap;}
@@ -111,13 +133,9 @@ button.active, li:hover, li.selected{ cursor:pointer;
     box-shadow:-1px 1px 4px 0px rgba(80,190,255,.6);
 }
 .mb-5{margin-bottom:.5em;}
-.kv{
-    display: flex; gap:.5em; margin:.25em 0; align-items: center;
-}
+.kv{ display: flex; gap:.5em; margin:.25em 0; align-items: center; }
 .kv div{display: flex; flex-direction: row; gap:.2em;}
-.kv div:first-child{
-    flex-grow: 1;
-}
+.kv div:first-child{ flex-grow: 1; }
 .kv div:first-child input:first-of-type{ margin:0 1em;max-width: 50px;}
 .kv label{min-width: 100px;}
 .kv label label{width: min-content;min-width: auto;}
@@ -130,43 +148,75 @@ button.active, li:hover, li.selected{ cursor:pointer;
 .flex{display: flex;width:100%;gap:.1em;}
 .justify-between{justify-content: space-between;}
 .scrolling{overflow: auto;}
+#overlay{
+    display: none; position:absolute;top:0;bottom: 0;left: 0;right: 0;
+    justify-content: center;align-items: center;
+    background: rgba(255,255,255,.2);color:#DDD;
+}
+#overlay[data-overlay="show"]{ display: flex; }
+#overlay>div{
+    display: none; padding: .5em 1em; background: #555;
+    border-radius: .5em; box-shadow: -4px 4px 10px #FD3;
+}
+#overlay>div[data-overlay="show"]{display: block; }
+
 </style>
 <body>
 <header>
     <div>
         <input type="file" id="fileInput" accept=".svg,image/svg+xml" style="display:none"/>
         <button onclick="document.getElementById('fileInput').click()"> <i class="ic open"></i> </button>
-        <button id="downloadBtn"> <i class="ic download"></i> </button>
-         │
-    </div>
+        <button onclick="showOverlay('webdav_open')">WebDav</button> │
 
+        <button id="saveBtn"> <i class="ic save"></i> </button>
+    </div>
     <div>
-        │ <button><i class="ic sidebar"></i></button>
+
+    </div>
+    <div>
+        │ <button onclick="toggle_side()"><i class="ic sidebar"></i></button>
         <button onclick="fullscreen()"> <i class="ic fullscreen"></i></button>
-        <button onclick="window.location.reload()"> <i class="ic refresh"></i></button>
+
     </div>
 </header>
 <div class="toolbar">
-    <div id="pathTools">
-        Find: <button ><i class="ic find"></i></button>
-    </div>
     <div>
-
+        find: <div><input type="text" id="find_text" value=""/>
+        <button ><i class="ic find"></i></button>
+        <button data-find-prev="down"><i class="ic down"></i></button>
+        <button data-find-next="up"><i class="ic up"></i></button>
+        </div>
+    </div><div>
+        replace: <div><input type="text" id="replace_with" value=""/>
+        <button data-replace="sel"><i class="ic left"></i></button>
+        <button data-replace="all"><i class="ic right"></i></button>
+        </div>
     </div>
 </div>
 <main>
     <div id="lineNumbers">1</div>
     <pre id="codeHighlight"><code class="language-xml"></code></pre>
-    <textarea id="code" spellcheck="false"></textarea>
+    <textarea id="code" wrap="off" spellcheck="false" autocapitalize="off" autocorrect="off">
+class Document{
+    constructor(){}
+    dostuff(){
+    /* this is command */
+    }
+    lookin(){
+    let c=`
+        where will it break
+        <D>DFS</D> <D>DFS</D>`;
+    return c;
+    }
+}
+    </textarea>
 </main>
 <div class="separator">🁢🁢🁢</div>
 <nav>
     <details open class="mb-5">
         <summary>Dir Tree
-            <button data-move-node="down"><i class="ic down"></i></button>
-            <button data-move-node="up"><i class="ic up"></i></button>
-            <button data-move-node="right"><i class="ic right"></i></button>
-            <button data-move-node="left"><i class="ic left"></i></button>
+            <button onclick="window.location.reload()"> <i class="ic refresh"></i></button>
+            <button onclick=""> <i class="ic remove"></i></button>
         </summary>
         <ul id="treeList"></ul>
     </details>
@@ -185,60 +235,62 @@ button.active, li:hover, li.selected{ cursor:pointer;
             <label>viewbox</label>
             <input type="text" name='viewbox' id="docViewboxInput" value="0 0 12 12"/>
         </div>
-        <h4>Config </h4>
-        <div class="kv">
-            <label>Fraction <span id="fract_value">1</span></label>
-            <input type="range" id='fract' min='0' max="4" value="2"/>
-        </div>
-        <h4><input type="checkbox" id="defaultPropsEnabled" checked> Default props (auto attribute on create) </h4>
-        <div class="kv">
-            <label class="flex">fill</label><input type="color" id="defaultFillColor" value="#ffffff"/>
-            <input type="text" id="defaultFillText" value="none" />
-        </div><div class="kv">
-            <label class="flex">stroke</label><input type="color" id="defaultStrokeColor"/>
-            <input type="text" id="defaultStrokeText" value="purple" />
-        </div><div class="kv">
-            <label>stroke-width</label><input type="number" id="defaultStrokeWidth" value="1"/>
-        </div>
     </details>
 </nav>
+
+<div id="overlay">
+    <div id="webdav_open" >
+        <div class="kv">
+            <label>Url</label>
+            <input type="text" id="webdav_url" value="http://192.168.77.23:8080"/>
+            <button onclick="webdav.connect(document.getElementById('webdav_url').value);closeOverlay();">Open</button>
+        </div>
+        <button onclick="closeOverlay()">Cancel</button>
+    </div>
+</div>
+
 </body>
 </html>
 <script>
-let suppressCodeSync = false;
-
-
-
-function applyParsed({w, h, children}){
-  doc = { children };
-  selected = null;
-  setPageSize(w, h);
+const filetree=document.getElementById('treeList');
+class Webdav{
+  constructor(url){
+    fetch(url,{method: 'PROPFIND'}).then(x=>{console.log(x)});
+  }
+  list(url){ }
+  put(url,content){ }
+  remove(url){ }
 }
-function loadSvgSource(svgText){
-  const result = parseSvgText(svgText);
-  if (!result) { alert('Could not parse SVG file'); return; }
-  applyParsed(result);
+const webdav={
+  connect:(url)=>{
+    new Webdav(url)
+
+    filetree.append(document.createElement('li'));
+  }
 }
-function applyCodeEdits(){
-  const result = parseSvgText(codeTA.value);
-  if (result) applySourceEdit(result);
-}
+
 document.getElementById('fileInput').addEventListener('change', e=>{
   const file = e.target.files[0];
   if (!file) return;
   const reader = new FileReader();
-  reader.onload = () => loadSvgSource(reader.result);
+  reader.onload = () => {
+    codeTA.value = reader.result;
+    highlightCode();
+    updateLineNumbers();
+  };
   reader.readAsText(file);
 });
-
 
 const codeTA = document.getElementById('code');
 const codeHL = document.querySelector('#codeHighlight code');
 const lineNumbers = document.getElementById('lineNumbers');
 function highlightCode(){
-  codeHL.textContent = codeTA.value;
-  delete codeHL.dataset.highlighted;
-  hljs.highlightElement(codeHL);
+  // highlight.js reads plain text from any element; the grammar comes from the
+  // language, not the tag. Auto-detect within a small candidate set so JS / CSS /
+  // JSON colour too, not just XML/SVG markup.
+  const r = hljs.highlightAuto(codeTA.value, ['xml','javascript','css','json']);
+  codeHL.className = 'hljs language-' + (r.language || 'plaintext');
+  codeHL.innerHTML = r.value;
   syncCodeScroll();
 }
 function updateLineNumbers(){
@@ -253,13 +305,32 @@ function syncCodeScroll(){
   codeHL.parentElement.scrollLeft = codeTA.scrollLeft;
   lineNumbers.scrollTop = codeTA.scrollTop;
 }
-
 codeTA.addEventListener('input', ()=>{
+  highlightCode();
+  updateLineNumbers();
+});
+// Keep Tab in the editor instead of moving focus; Shift+Tab outdents.
+// Works on the caret or across a multi-line selection.
+codeTA.addEventListener('keydown', e=>{
+  if (e.key !== 'Tab') return;
+  e.preventDefault();
+  const s = codeTA.selectionStart, en = codeTA.selectionEnd, v = codeTA.value;
+  const lineFrom = v.lastIndexOf('\n', s - 1) + 1;
+  if (s === en && !e.shiftKey){
+    codeTA.setRangeText('  ', s, s, 'end');
+  } else {
+    const seg = v.slice(lineFrom, en);
+    const out = e.shiftKey
+      ? seg.replace(/^( {1,2}|\t)/gm, '')
+      : seg.replace(/^/gm, '  ');
+    codeTA.setRangeText(out, lineFrom, en, 'select');
+  }
   highlightCode();
   updateLineNumbers();
 });
 codeTA.addEventListener('scroll', syncCodeScroll);
 updateLineNumbers();
+highlightCode();
 
 
 const separator = document.querySelector('.separator');
@@ -297,4 +368,18 @@ let fullscreen=async ()=>{
     else{document.documentElement.requestFullscreen();}
   }
 };
+function toggle_side(){
+  document.body.dataset.mode=='editor'
+  ? document.body.dataset.mode=''
+  : document.body.dataset.mode='editor'
+}
+function closeOverlay(){
+  document.getElementById("overlay").dataset.overlay='none';
+  document.querySelectorAll("#overlay>div").forEach(x =>{ x.dataset.overlay='none'; });
+}
+function showOverlay(id){
+  document.getElementById("overlay").dataset.overlay="show";
+  document.getElementById(id).dataset.overlay="show";
+}
+window.Soil && window.Soil.pullToRefresh(false)
 </script>
