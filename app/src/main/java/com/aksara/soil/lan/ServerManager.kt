@@ -11,7 +11,13 @@ import org.json.JSONObject
  */
 object ServerManager {
 
-    data class HttpConfig(val port: Int = 8080, val user: String = "", val password: String = "")
+    data class HttpConfig(
+        val port: Int = 8080,
+        val user: String = "",
+        val password: String = "",
+        /** IPs allowed to use write / PROPFIND verbs. Empty = every client may (subject to Basic auth). */
+        val writers: List<String> = emptyList(),
+    )
 
     @Volatile
     var httpConfig = HttpConfig()
@@ -30,24 +36,30 @@ object ServerManager {
             port = p.getInt("http_port", 8080),
             user = p.getString("http_user", "") ?: "",
             password = p.getString("http_pass", "") ?: "",
+            writers = parseIps(p.getString("http_writers", "")),
         )
     }
+
+    private fun parseIps(csv: String?): List<String> =
+        csv?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() } ?: emptyList()
 
     /** Re-start servers the user had toggled on before the app was killed. */
     fun restore(ctx: Context) {
         if (prefs(ctx).getBoolean("http_enabled", false)) startHttp(ctx)
     }
 
-    fun configure(ctx: Context, port: Int?, user: String?, password: String?) {
+    fun configure(ctx: Context, port: Int?, user: String?, password: String?, writers: List<String>?) {
         httpConfig = httpConfig.copy(
             port = port?.takeIf { it in 1024..65535 } ?: httpConfig.port,
             user = user ?: httpConfig.user,
             password = password ?: httpConfig.password,
+            writers = writers ?: httpConfig.writers,
         )
         prefs(ctx).edit()
             .putInt("http_port", httpConfig.port)
             .putString("http_user", httpConfig.user)
             .putString("http_pass", httpConfig.password)
+            .putString("http_writers", httpConfig.writers.joinToString(","))
             .apply()
         if (httpRunning) {
             stopHttp(ctx)
@@ -62,6 +74,7 @@ object ServerManager {
             webRoot = WebRoot.dir(ctx),
             authUser = httpConfig.user.ifEmpty { null },
             authPassword = httpConfig.password.ifEmpty { null },
+            writers = httpConfig.writers,
         )
         server.start(NanoHTTPD.SOCKET_READ_TIMEOUT, false)
         http = server
@@ -86,6 +99,7 @@ object ServerManager {
                 put("port", httpConfig.port)
                 put("user", httpConfig.user)
                 put("hasPassword", httpConfig.password.isNotEmpty())
+                put("writers", org.json.JSONArray(httpConfig.writers))
                 put("url", if (ip != null) "http://$ip:${httpConfig.port}/" else JSONObject.NULL)
             },
         )

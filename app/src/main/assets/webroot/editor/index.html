@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="vendor/atom-one-dark.min.css">
 <script src="vendor/highlight.min.js"></script>
 <link rel="stylesheet" href="svgIcon.css"/>
-<script>if (window.isTauri) document.documentElement.classList.add('tauri');</script>
+<script>if (window.__TAURI__ || window.isTauri) document.documentElement.classList.add('tauri');</script>
 </head>
 <style>
 @font-face{
@@ -111,7 +111,7 @@ main #codeHighlight code *{
     overflow:hidden; user-select:none; pointer-events:none;
 }
 
-nav{grid-area:sidebar;display: grid;grid-template-rows: minmax(0,1fr) auto auto;overflow-x: hidden;}
+nav{grid-area:sidebar;display: grid;grid-template-rows: minmax(0,1fr) auto auto;overflow-x: auto;}
 nav>details:first-of-type{
     display:flex!important;flex-direction:column;min-height:0;
 }
@@ -125,7 +125,7 @@ details{ color:#EEE; }
 details>*{padding: .2em; }
 summary{ background-color: #444; }
 summary:hover{cursor:pointer;background-color: #555;}
-summary>*:nth-child(n+1){float:right}
+summary>*:nth-child(n+1){float:right;margin:0 .3em;}
 label,button{white-space: nowrap;}
 ul{ list-style: none; }
 button.active, li:hover, li.selected{ cursor:pointer;
@@ -160,29 +160,67 @@ button.active, li:hover, li.selected{ cursor:pointer;
 }
 #overlay>div[data-overlay="show"]{display: block; }
 
+/* ---- dir tree + toast ---- */
+#treeList{ font:12px/1.6 "Editor Mono",monospace;  }
+/* override nav>details ul{flex:1;min-height:0;overflow:auto} for NESTED lists,
+   which otherwise collapse to zero height in WebView */
+#treeList li > ul{ flex:none; min-height:0; overflow:visible; padding-left:1em; }
+#treeList li > ul[hidden]{ display:none; }
+#treeList span{ display:block; padding:.1em .3em; cursor:pointer;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#treeList span.d{ color:#8cf; }
+#treeList span.d::before{ content:"\25B8\00a0"; }
+#treeList li.dir-open>span.d::before{ content:"\25BE\00a0"; }
+#treeList span.f::before{ content:"\00a0\00a0"; }
+#treeList span:hover{ background:#3a3a3a; }
+#treeList span.sel{ background:rgba(80,190,255,.25); color:#fff; }
+#treeList span.curdir{ box-shadow:inset 2px 0 0 var(--hlight); }   /* active target dir */
+
+#fileInfo{ font:11px/1.7 "Editor Mono",monospace; color:#9aa; white-space:pre-wrap; word-break:break-all; }
+#fileInfo b{ color:#8cf; font-weight:400; }
+#recentList{ max-height:22vh; overflow:auto; }
+#recentList li{ font:11px/1.7 "Editor Mono",monospace; color:#8cf; cursor:pointer; padding:.1em .3em;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; direction:rtl; }
+#recentList li:hover{ background:#3a3a3a; }
+
+/* ---- current file indicator ---- */
+#working{ color:#8cf; font:12px/1 "Editor Mono",monospace; align-self:center;
+    max-width:44ch; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; direction:rtl; }
+#working:empty::before{ content:"\2014 no file \2014"; color:#666; direction:ltr; }
+#working.dirty{ color:var(--hlight); }
+
+/* ---- image viewer ---- */
+#imgView{ display:none; }
+main[data-view="image"] > #lineNumbers,
+main[data-view="image"] > #codeHighlight,
+main[data-view="image"] > #code{ display:none; }
+main[data-view="image"] > #imgView{
+    display:block; position:absolute; inset:0;
+    width:100%; height:100%; object-fit:contain; padding:1em;
+    background:
+      linear-gradient(45deg,#2b2b2b 25%,transparent 25%,transparent 75%,#2b2b2b 75%) 0 0/22px 22px,
+      linear-gradient(45deg,#2b2b2b 25%,#222 25%,#222 75%,#2b2b2b 75%) 11px 11px/22px 22px;
+}
 </style>
 <body>
 <header>
     <div>
-        <input type="file" id="fileInput" accept=".svg,image/svg+xml" style="display:none"/>
-        <button onclick="document.getElementById('fileInput').click()"> <i class="ic open"></i> </button>
-        <button onclick="showOverlay('webdav_open')">WebDav</button> │
-
-        <button id="saveBtn"> <i class="ic save"></i> </button>
+        <input type="file" id="fileInput" accept="*/*" multiple style="display:none"/>
+        <button id="openBtn" title="Open folder / import files"> <i class="ic open"></i> </button>
+        <button id="webdavBtn" onclick="showOverlay('webdav_open')">WebDav</button> │
+        <span id="working"></span>
+        <button id="saveBtn" title="Save (Ctrl/Cmd+S)"> <i class="ic save"></i> </button>
     </div>
-    <div>
-
-    </div>
+    <div></div>
     <div>
         │ <button onclick="toggle_side()"><i class="ic sidebar"></i></button>
         <button onclick="fullscreen()"> <i class="ic fullscreen"></i></button>
-
     </div>
 </header>
 <div class="toolbar">
     <div>
         find: <div><input type="text" id="find_text" value=""/>
-        <button ><i class="ic find"></i></button>
+        <button><i class="ic find"></i></button>
         <button data-find-prev="down"><i class="ic down"></i></button>
         <button data-find-next="up"><i class="ic up"></i></button>
         </div>
@@ -196,190 +234,44 @@ button.active, li:hover, li.selected{ cursor:pointer;
 <main>
     <div id="lineNumbers">1</div>
     <pre id="codeHighlight"><code class="language-xml"></code></pre>
-    <textarea id="code" wrap="off" spellcheck="false" autocapitalize="off" autocorrect="off">
-class Document{
-    constructor(){}
-    dostuff(){
-    /* this is command */
-    }
-    lookin(){
-    let c=`
-        where will it break
-        <D>DFS</D> <D>DFS</D>`;
-    return c;
-    }
-}
-    </textarea>
+    <textarea id="code" wrap="off" spellcheck="false" autocapitalize="off" autocorrect="off"> </textarea>
 </main>
 <div class="separator">🁢🁢🁢</div>
 <nav>
     <details open class="mb-5">
         <summary>Dir Tree
-            <button onclick="window.location.reload()"> <i class="ic refresh"></i></button>
-            <button onclick=""> <i class="ic remove"></i></button>
+            <button> <i class="ic refresh"></i></button>
+            <button> <i class="ic remove"></i></button>
         </summary>
         <ul id="treeList"></ul>
     </details>
 
-    <details>
-        <summary>Document </summary>
-        <div class="kv">
-            <label>width</label>
-            <input type="text" id="docWidthInput" value="12"/>
-        </div>
-        <div class="kv">
-            <label>height</label>
-            <input type="text" id="docHeightInput" value="12"/>
-        </div>
-        <div class="kv">
-            <label>viewbox</label>
-            <input type="text" name='viewbox' id="docViewboxInput" value="0 0 12 12"/>
-        </div>
+    <details open>
+        <summary>File</summary>
+        <div id="fileInfo">— no file —</div>
+    </details>
+
+    <details open>
+        <summary>Recent</summary>
+        <ul id="recentList"></ul>
     </details>
 </nav>
 
 <div id="overlay">
-    <div id="webdav_open" >
+    <div id="webdav_open">
         <div class="kv">
             <label>Url</label>
-            <input type="text" id="webdav_url" value="http://192.168.77.23:8080"/>
-            <button onclick="webdav.connect(document.getElementById('webdav_url').value);closeOverlay();">Open</button>
+            <input type="text" id="webdav_url" value="http://192.168.1.5:8080"/>
+            <button onclick="webdavConnect(document.getElementById('webdav_url').value)">Open</button>
         </div>
         <button onclick="closeOverlay()">Cancel</button>
     </div>
 </div>
 
+<script src="backends/soil.js"></script>
+<script src="backends/http.js"></script>
+<script src="backends/webdav.js"></script>
+<script src="backends/tauri.js"></script>
+<script src="editor.js"></script>
 </body>
 </html>
-<script>
-const filetree=document.getElementById('treeList');
-class Webdav{
-  constructor(url){
-    fetch(url,{method: 'PROPFIND'}).then(x=>{console.log(x)});
-  }
-  list(url){ }
-  put(url,content){ }
-  remove(url){ }
-}
-const webdav={
-  connect:(url)=>{
-    new Webdav(url)
-
-    filetree.append(document.createElement('li'));
-  }
-}
-
-document.getElementById('fileInput').addEventListener('change', e=>{
-  const file = e.target.files[0];
-  if (!file) return;
-  const reader = new FileReader();
-  reader.onload = () => {
-    codeTA.value = reader.result;
-    highlightCode();
-    updateLineNumbers();
-  };
-  reader.readAsText(file);
-});
-
-const codeTA = document.getElementById('code');
-const codeHL = document.querySelector('#codeHighlight code');
-const lineNumbers = document.getElementById('lineNumbers');
-function highlightCode(){
-  // highlight.js reads plain text from any element; the grammar comes from the
-  // language, not the tag. Auto-detect within a small candidate set so JS / CSS /
-  // JSON colour too, not just XML/SVG markup.
-  const r = hljs.highlightAuto(codeTA.value, ['xml','javascript','css','json']);
-  codeHL.className = 'hljs language-' + (r.language || 'plaintext');
-  codeHL.innerHTML = r.value;
-  syncCodeScroll();
-}
-function updateLineNumbers(){
-  const lines = codeTA.value.split('\n').length;
-  document.querySelector('main').style.setProperty('--gutter-w', (String(lines).length+1.5)+'ch');
-  let out = '';
-  for (let i=1;i<=lines;i++) out += i+'\n';
-  lineNumbers.textContent = out;
-}
-function syncCodeScroll(){
-  codeHL.parentElement.scrollTop = codeTA.scrollTop;
-  codeHL.parentElement.scrollLeft = codeTA.scrollLeft;
-  lineNumbers.scrollTop = codeTA.scrollTop;
-}
-codeTA.addEventListener('input', ()=>{
-  highlightCode();
-  updateLineNumbers();
-});
-// Keep Tab in the editor instead of moving focus; Shift+Tab outdents.
-// Works on the caret or across a multi-line selection.
-codeTA.addEventListener('keydown', e=>{
-  if (e.key !== 'Tab') return;
-  e.preventDefault();
-  const s = codeTA.selectionStart, en = codeTA.selectionEnd, v = codeTA.value;
-  const lineFrom = v.lastIndexOf('\n', s - 1) + 1;
-  if (s === en && !e.shiftKey){
-    codeTA.setRangeText('  ', s, s, 'end');
-  } else {
-    const seg = v.slice(lineFrom, en);
-    const out = e.shiftKey
-      ? seg.replace(/^( {1,2}|\t)/gm, '')
-      : seg.replace(/^/gm, '  ');
-    codeTA.setRangeText(out, lineFrom, en, 'select');
-  }
-  highlightCode();
-  updateLineNumbers();
-});
-codeTA.addEventListener('scroll', syncCodeScroll);
-updateLineNumbers();
-highlightCode();
-
-
-const separator = document.querySelector('.separator');
-let navDrag = null;
-separator.addEventListener('pointerdown', e=>{
-  navDrag = { startX: e.clientX, startWidth: document.querySelector('nav').getBoundingClientRect().width };
-  separator.setPointerCapture(e.pointerId);
-  document.body.style.cursor = 'col-resize';
-  document.body.style.userSelect = 'none';
-});
-separator.addEventListener('pointermove', e=>{
-  if (!navDrag) return;
-  const newWidth = Math.min(Math.max(navDrag.startWidth + (navDrag.startX-e.clientX), 220), window.innerWidth*0.6);
-  document.body.style.gridTemplateColumns = `1fr auto ${newWidth}px`;
-  syncCanvasSize();
-});
-function endNavDrag(){
-  navDrag = null;
-  document.body.style.cursor = '';
-  document.body.style.userSelect = '';
-}
-separator.addEventListener('pointerup', endNavDrag);
-separator.addEventListener('pointercancel', endNavDrag);
-
-let fullscreen=async ()=>{
-  if(window.isTauri){
-    const win = window.__TAURI__.window.getCurrentWindow();
-    const goingFullscreen = !(await win.isFullscreen());
-    win.setFullscreen(goingFullscreen);
-    document.body.style.height = goingFullscreen ? 'calc(100dvh - 1em)' : '';
-    document.body.style.maxHeight = goingFullscreen ? 'calc(100dvh - 1em)' : '';
-  }
-  else{
-    if(!!document.fullscreenElement){ document.exitFullscreen(); }
-    else{document.documentElement.requestFullscreen();}
-  }
-};
-function toggle_side(){
-  document.body.dataset.mode=='editor'
-  ? document.body.dataset.mode=''
-  : document.body.dataset.mode='editor'
-}
-function closeOverlay(){
-  document.getElementById("overlay").dataset.overlay='none';
-  document.querySelectorAll("#overlay>div").forEach(x =>{ x.dataset.overlay='none'; });
-}
-function showOverlay(id){
-  document.getElementById("overlay").dataset.overlay="show";
-  document.getElementById(id).dataset.overlay="show";
-}
-window.Soil && window.Soil.pullToRefresh(false)
-</script>

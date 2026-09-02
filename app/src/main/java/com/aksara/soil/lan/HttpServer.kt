@@ -31,6 +31,8 @@ class HttpServer(
     webRoot: File,
     private val authUser: String?,
     private val authPassword: String?,
+    /** IPs allowed to use the mutating / PROPFIND verbs. Empty = no IP restriction. */
+    private val writers: List<String> = emptyList(),
 ) : NanoHTTPD("0.0.0.0", port) {
 
     private val fs = WebrootFs(webRoot)
@@ -42,10 +44,21 @@ class HttpServer(
             .apply { timeZone = TimeZone.getTimeZone("GMT") }
             .format(Date(time))
 
-    override fun serve(session: IHTTPSession): Response = try {
+    override fun serve(session: IHTTPSession): Response {
+        // CORS preflight: answer before auth (browsers send no credentials on OPTIONS).
+        if (session.method?.name == "OPTIONS") return cors(session, options())
+        return cors(session, dispatch(session))
+    }
+
+    private fun dispatch(session: IHTTPSession): Response = try {
         if (!authorized(session)) {
             newFixedLengthResponse(Response.Status.UNAUTHORIZED, MIME_PLAINTEXT, "Authentication required")
                 .apply { addHeader("WWW-Authenticate", "Basic realm=\"Soil\"") }
+        } else if (!writerAllowed(session)) {
+            newFixedLengthResponse(
+                Response.Status.FORBIDDEN, MIME_PLAINTEXT,
+                "write access not allowed from ${session.remoteIpAddress}",
+            )
         } else if (session.uri == "/_api" || session.uri.startsWith("/_api/")) {
             if (session.method?.name != "GET") {
                 newFixedLengthResponse(Response.Status.METHOD_NOT_ALLOWED, MIME_PLAINTEXT, "GET only")
@@ -82,6 +95,35 @@ class HttpServer(
 
     // --- helpers ---------------------------------------------------------------
 
+    /**
+     * Add permissive CORS headers so a browser / Tauri Plant on another origin can
+     * use the WebDAV verbs. The Origin is reflected (with credentials) when present
+     * so Basic auth still works; `*` otherwise.
+     */
+    private fun cors(session: IHTTPSession, resp: Response): Response {
+        // NanoHTTPD 2.3.1 keep-alive desyncs when a browser sends a CORS preflight
+        // and the real request on the same connection. setKeepAlive() is overridden
+        // by the session afterwards, so pin the header explicitly.
+        resp.setKeepAlive(false)
+        resp.addHeader("Connection", "close")
+        val origin = session.headers["origin"]
+        resp.addHeader("Access-Control-Allow-Origin", origin ?: "*")
+        resp.addHeader("Vary", "Origin")
+        if (origin != null) resp.addHeader("Access-Control-Allow-Credentials", "true")
+        resp.addHeader(
+            "Access-Control-Allow-Methods",
+            "OPTIONS, GET, HEAD, PUT, DELETE, MKCOL, MOVE, COPY, PROPFIND, PROPPATCH, LOCK, UNLOCK",
+        )
+        resp.addHeader(
+            "Access-Control-Allow-Headers",
+            session.headers["access-control-request-headers"]
+                ?: "Authorization, Content-Type, Depth, Destination, Overwrite, If, Lock-Token",
+        )
+        resp.addHeader("Access-Control-Expose-Headers", "DAV, ETag, Lock-Token, Content-Length, Last-Modified")
+        resp.addHeader("Access-Control-Max-Age", "600")
+        return resp
+    }
+
     /** Adapt a [Resolution] (from [SoilApi]) to a NanoHTTPD response. */
     private fun Resolution.toNano(): Response {
         val st = Response.Status.lookup(status) ?: Response.Status.OK
@@ -92,6 +134,14 @@ class HttpServer(
         }
         headers.forEach { (k, v) -> resp.addHeader(k, v) }
         return resp
+    }
+
+    /** GET/HEAD/OPTIONS are always allowed; other verbs need the client IP in [writers] (or loopback). */
+    private fun writerAllowed(session: IHTTPSession): Boolean {
+        if (writers.isEmpty()) return true
+        if (session.method?.name in READ_METHODS) return true
+        val ip = session.remoteIpAddress
+        return ip in writers || ip in LOOPBACK
     }
 
     private fun authorized(session: IHTTPSession): Boolean {
@@ -221,19 +271,31 @@ class HttpServer(
 
     private fun propfind(session: IHTTPSession, file: File): Response {
         if (!file.exists()) return newFixedLengthResponse(Response.Status.NOT_FOUND, MIME_PLAINTEXT, "Not found")
-        val depth = session.headers["depth"] ?: "1"
+        // Depth: 0 = self · 1 = self + immediate children · infinity = whole subtree.
+        val depth = session.headers["depth"]?.lowercase() ?: "1"
+        val maxLevels = when (depth) {
+            "0" -> 0
+            "infinity" -> PROPFIND_MAX_DEPTH
+            else -> 1
+        }
         val sb = StringBuilder()
         sb.append("""<?xml version="1.0" encoding="utf-8"?>""")
         sb.append("<D:multistatus xmlns:D=\"DAV:\">")
         sb.append(propEntry(file))
-        if (file.isDirectory && depth != "0") {
-            file.listFiles()
-                ?.filterNot { it.name.startsWith(".") }
-                ?.sortedBy { it.name.lowercase() }
-                ?.forEach { sb.append(propEntry(it)) }
-        }
+        if (file.isDirectory && maxLevels > 0) appendChildren(sb, file, maxLevels)
         sb.append("</D:multistatus>")
         return newFixedLengthResponse(MULTI_STATUS, "application/xml; charset=utf-8", sb.toString())
+    }
+
+    private fun appendChildren(sb: StringBuilder, dir: File, levels: Int) {
+        val kids = dir.listFiles()
+            ?.filterNot { it.name.startsWith(".") }
+            ?.sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase() }))
+            ?: return
+        for (k in kids) {
+            sb.append(propEntry(k))
+            if (k.isDirectory && levels > 1) appendChildren(sb, k, levels - 1)
+        }
     }
 
     private fun propEntry(file: File): String {
@@ -295,6 +357,10 @@ class HttpServer(
         .replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 
     companion object {
+        private const val PROPFIND_MAX_DEPTH = 32 // cap on Depth: infinity walks
+        private val READ_METHODS = setOf("GET", "HEAD", "OPTIONS")
+        private val LOOPBACK = setOf("127.0.0.1", "::1", "0:0:0:0:0:0:0:1")
+
         private val MULTI_STATUS = object : Response.IStatus {
             override fun getDescription() = "207 Multi-Status"
             override fun getRequestStatus() = 207

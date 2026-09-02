@@ -79,6 +79,12 @@ class PrivilegedApi(
             if (o.has("port")) o.optInt("port") else null,
             if (o.has("user")) o.optString("user") else null,
             if (o.has("password")) o.optString("password") else null,
+            if (o.has("writers")) {
+                o.optJSONArray("writers")?.let { a -> List(a.length()) { a.optString(it).trim() }.filter { it.isNotEmpty() } }
+                    ?: emptyList()
+            } else {
+                null
+            },
         )
         return ServerManager.statusJson()
     }

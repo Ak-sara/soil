@@ -68,6 +68,9 @@ class WindowStack(
     /** Three fingers dragged upward — open Mission Control. */
     var onThreeFingerSwipeUp: (() -> Unit)? = null
 
+    /** Bridges a Plant's `<input type="file">` to the system SAF picker. */
+    var onPickFiles: ((android.webkit.WebChromeClient.FileChooserParams, android.webkit.ValueCallback<Array<android.net.Uri>>) -> Unit)? = null
+
     fun size(): Int = windows.size
 
     fun top(): WebView? = windows.lastOrNull()?.web
@@ -249,7 +252,9 @@ class WindowStack(
             stopRefresh(finished)
             captureTitle(finished)
         }
-        view.webChromeClient = SoilChromeClient(this)
+        view.webChromeClient = SoilChromeClient(this) { params, cb ->
+            onPickFiles?.invoke(params, cb) ?: cb.onReceiveValue(null)
+        }
         view.addJavascriptInterface(SoilBridge(activity, this, webRoot, view), "SoilNative")
 
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {

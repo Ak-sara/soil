@@ -119,6 +119,10 @@
         <input id="pass" type="password" autocomplete="off" />
       </div>
     </div>
+    <div>
+      <label for="writer">allowed Webdav Verbs</label>
+      <input id="writer" type="text" placeholder="192.168.1.3"/>
+    </div>
     <button id="apply">Apply</button>
 
     <div class="status offline" id="httpStatus">stopped</div>
@@ -197,6 +201,7 @@
           user: $("user").value,
           password: $("pass").value,
         });
+        Soil.server.configure({ writers: [$("writer").value] })
         loadForm(st);        // reflect the saved user
         $("pass").value = ""; // don't keep the secret on screen after saving
         paintStatus(st);

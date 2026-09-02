@@ -2,11 +2,15 @@ package com.aksara.soil
 
 import android.Manifest
 import android.app.Activity
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -40,6 +44,36 @@ class MainActivity : Activity() {
     private lateinit var mission: MissionControl
     private var watcher: WebRootWatcher? = null
 
+    /** Pending <input type="file"> callback while the system picker is up. */
+    private var pendingFiles: ValueCallback<Array<Uri>>? = null
+
+    /** Open the SAF picker for a WebView <input type="file">. No storage permission needed. */
+    fun pickFiles(params: WebChromeClient.FileChooserParams, cb: ValueCallback<Array<Uri>>) {
+        pendingFiles?.onReceiveValue(null)
+        pendingFiles = cb
+        try {
+            startActivityForResult(params.createIntent(), REQ_FILE_CHOOSER)
+        } catch (_: Exception) {
+            pendingFiles = null
+            cb.onReceiveValue(null)
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQ_FILE_CHOOSER) return
+        val cb = pendingFiles ?: return
+        pendingFiles = null
+        cb.onReceiveValue(
+            if (resultCode == RESULT_OK && data != null) {
+                WebChromeClient.FileChooserParams.parseResult(resultCode, data)
+            } else {
+                null
+            },
+        )
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         goEdgeToEdge()
@@ -67,6 +101,7 @@ class MainActivity : Activity() {
 
         stack = WindowStack(this, resolver, webRoot, shim).apply {
             setBackgroundColor(Color.BLACK)
+            onPickFiles = { params, cb -> pickFiles(params, cb) }
         }
         mission = MissionControl(stack)
         stack.onThreeFingerSwipeUp = { mission.toggle() }
@@ -143,5 +178,9 @@ class MainActivity : Activity() {
         watcher?.stop()
         stack.destroyAll()
         super.onDestroy()
+    }
+
+    private companion object {
+        const val REQ_FILE_CHOOSER = 1001
     }
 }
