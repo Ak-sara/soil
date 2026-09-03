@@ -27,7 +27,7 @@
 
   const toastEl = document.createElement('div');
   toastEl.id = 'toast';
-  document.body.appendChild(toastEl);
+  document.querySelector("header").children[1].appendChild(toastEl);
   let toastT;
   function toast(m) {
     toastEl.textContent = m;

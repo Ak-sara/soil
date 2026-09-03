@@ -25,8 +25,10 @@ import kotlin.math.abs
 /**
  * The screen's root view AND the ordered stack of full-screen windows.
  *
- * A `FrameLayout` that WebViews are added straight into. Index 0 is the launcher
- * and is never closed. Only the top window is visible; the rest stay attached (and
+ * A `FrameLayout` that WebViews are added straight into. The first window ever
+ * created is the launcher and is never closed — tracked by id ([launcherId]),
+ * not by position, since selecting it from Mission Control moves it like any
+ * other window. Only the top window is visible; the rest stay attached (and
  * their JS keeps running) so returning to a Plant resumes its exact state. Each
  * window is a WebView wrapped in a SwipeRefreshLayout for pull-to-reload.
  *
@@ -55,6 +57,14 @@ class WindowStack(
 
     private val windows = ArrayList<Win>()
     private var nextId = 1
+
+    /**
+     * The launcher's stable id. Captured once, from the first window ever
+     * created — NOT re-derived from position, because [selectById] (tapping
+     * the launcher's own card in Mission Control to switch back to it) moves
+     * it out of index 0 like any other window.
+     */
+    private var launcherId = -1
 
     /** Notified after any reorder so an overlay can re-raise itself. */
     var onStackChanged: (() -> Unit)? = null
@@ -85,13 +95,15 @@ class WindowStack(
 
     fun closeTop(): Boolean {
         if (windows.size <= 1) return false
-        remove(windows.last())
+        val topWin = windows.last()
+        if (topWin.id == launcherId) return false
+        remove(topWin)
         return true
     }
 
     fun close(view: WebView) {
         val index = windows.indexOfFirst { it.web === view }
-        if (index <= 0) return
+        if (index < 0 || windows[index].id == launcherId) return
         remove(windows[index])
     }
 
@@ -136,7 +148,7 @@ class WindowStack(
                     put("id", win.id)
                     put("title", win.title)
                     put("thumb", win.snapshot?.let { dataUri(it) } ?: JSONObject.NULL)
-                    put("isLauncher", windows.indexOf(win) == 0)
+                    put("isLauncher", win.id == launcherId)
                 },
             )
         }
@@ -154,8 +166,9 @@ class WindowStack(
     }
 
     fun closeById(id: Int) {
+        if (id == launcherId) return
         val index = windows.indexOfFirst { it.id == id }
-        if (index <= 0) return
+        if (index < 0) return
         remove(windows[index])
     }
 
@@ -180,7 +193,9 @@ class WindowStack(
             setOnRefreshListener { web.reload() }
         }
         addView(host, FrameLayout.LayoutParams(MATCH, MATCH))
-        windows.add(Win(nextId++, host, web))
+        val win = Win(nextId++, host, web)
+        if (windows.isEmpty()) launcherId = win.id
+        windows.add(win)
         applyVisibility()
         return web
     }

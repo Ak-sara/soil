@@ -36,10 +36,8 @@ body{
     background-color: #111;
 }
 body[data-mode="editor"]{
-    grid-template-columns: 1fr;
-    grid-template-areas: "header"
-    "toolbar"
-    "screen";
+    grid-template-columns: 1fr !important;
+    grid-template-areas: "header" "toolbar" "screen";
 }
 .tauri body{
     height:calc(100dvh - 2.8em); max-height:calc(100dvh - 2.8em);
@@ -108,20 +106,19 @@ main #codeHighlight code *{
     font-family: "Editor Mono";
     font-size: 13px; line-height: 18px; text-align:right; white-space:pre;
     color:#666; background:#2a2a2a; border-right:1px solid #444;
-    overflow:hidden; user-select:none; pointer-events:none;
+    overflow:hidden; user-select:none; pointer-events:none;z-index:1;
 }
 
-nav{grid-area:sidebar;display: grid;grid-template-rows: minmax(0,1fr) auto auto;overflow-x: auto;}
-nav>details:first-of-type{
-    display:flex!important;flex-direction:column;min-height:0;
-}
-nav>details:first-of-type ul{flex:1;min-height:0;overflow: auto;}
+nav{grid-area:sidebar;display: flex;gap:.5em; flex-direction:column; overflow-y: auto;}
+
 @supports selector(::details-content) {
-    nav>details:first-of-type::details-content{display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden;}
+    nav>details:first-of-type::details-content{
+        display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden;
+    }
 }
 body[data-mode="editor"]>nav,
 body[data-mode="editor"]>.separator{display: none;}
-details{ color:#EEE; }
+details{ color:#EEE; min-height: min-content;}
 details>*{padding: .2em; }
 summary{ background-color: #444; }
 summary:hover{cursor:pointer;background-color: #555;}
@@ -132,7 +129,6 @@ button.active, li:hover, li.selected{ cursor:pointer;
     border-radius: .2em;
     box-shadow:-1px 1px 4px 0px rgba(80,190,255,.6);
 }
-.mb-5{margin-bottom:.5em;}
 .kv{ display: flex; gap:.5em; margin:.25em 0; align-items: center; }
 .kv div{display: flex; flex-direction: row; gap:.2em;}
 .kv div:first-child{ flex-grow: 1; }
@@ -161,9 +157,9 @@ button.active, li:hover, li.selected{ cursor:pointer;
 #overlay>div[data-overlay="show"]{display: block; }
 
 /* ---- dir tree + toast ---- */
-#treeList{ font:12px/1.6 "Editor Mono",monospace;  }
-/* override nav>details ul{flex:1;min-height:0;overflow:auto} for NESTED lists,
-   which otherwise collapse to zero height in WebView */
+#toast{color:var(--hlight);}
+#treeList{ max-height: 50vh; overflow: auto; font:12px/1.6 "Editor Mono",monospace;  }
+
 #treeList li > ul{ flex:none; min-height:0; overflow:visible; padding-left:1em; }
 #treeList li > ul[hidden]{ display:none; }
 #treeList span{ display:block; padding:.1em .3em; cursor:pointer;
@@ -176,9 +172,11 @@ button.active, li:hover, li.selected{ cursor:pointer;
 #treeList span.sel{ background:rgba(80,190,255,.25); color:#fff; }
 #treeList span.curdir{ box-shadow:inset 2px 0 0 var(--hlight); }   /* active target dir */
 
-#fileInfo{ font:11px/1.7 "Editor Mono",monospace; color:#9aa; white-space:pre-wrap; word-break:break-all; }
+#fileInfo{ max-height: 15vh; overflow:auto;
+    font:11px/1.7 "Editor Mono",monospace; color:#9aa; white-space:pre-wrap; word-break:break-all;
+}
 #fileInfo b{ color:#8cf; font-weight:400; }
-#recentList{ max-height:22vh; overflow:auto; }
+#recentList{ max-height: 20vh; overflow:auto; }
 #recentList li{ font:11px/1.7 "Editor Mono",monospace; color:#8cf; cursor:pointer; padding:.1em .3em;
     white-space:nowrap; overflow:hidden; text-overflow:ellipsis; direction:rtl; }
 #recentList li:hover{ background:#3a3a3a; }
@@ -215,6 +213,7 @@ main[data-view="image"] > #imgView{
     <div>
         │ <button onclick="toggle_side()"><i class="ic sidebar"></i></button>
         <button onclick="fullscreen()"> <i class="ic fullscreen"></i></button>
+        <button> <i class="ic refresh"></i></button>
     </div>
 </header>
 <div class="toolbar">
@@ -238,15 +237,15 @@ main[data-view="image"] > #imgView{
 </main>
 <div class="separator">🁢🁢🁢</div>
 <nav>
-    <details open class="mb-5">
+    <details open>
         <summary>Dir Tree
-            <button> <i class="ic refresh"></i></button>
+
             <button> <i class="ic remove"></i></button>
         </summary>
         <ul id="treeList"></ul>
     </details>
 
-    <details open>
+    <details >
         <summary>File</summary>
         <div id="fileInfo">— no file —</div>
     </details>
@@ -261,7 +260,7 @@ main[data-view="image"] > #imgView{
     <div id="webdav_open">
         <div class="kv">
             <label>Url</label>
-            <input type="text" id="webdav_url" value="http://192.168.1.5:8080"/>
+            <input type="text" id="webdav_url" value="http://192.168.76.12:8080"/>
             <button onclick="webdavConnect(document.getElementById('webdav_url').value)">Open</button>
         </div>
         <button onclick="closeOverlay()">Cancel</button>
