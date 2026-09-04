@@ -18,7 +18,7 @@
     }
     body::before {
       content: ""; z-index: -1; opacity: .6;
-      background: url('bg.jpg') no-repeat center / cover;
+      background: url('bg.svg') no-repeat center / cover;
       position: fixed; inset: 0;
     }
 
@@ -142,13 +142,13 @@
     body[data-view="film"] .plant:focus-visible .cover { transform: scale(.98); border-color: var(--accent); }
     body[data-view="film"] .meta {
       flex: 1; min-width: 0; display: flex; flex-direction: column;
-      justify-content: center; align-self: start;
+      justify-content: center; align-self: start;background: rgba(0,0,0,.5); padding: 1em;
     }
     body[data-view="film"] .name { font-size: clamp(20px, 4.5vw, 34px); }
     body[data-view="film"] .desc {
       margin-top: 12px; font-size: clamp(13px, 1.9vw, 16px);
       display: -webkit-box; -webkit-line-clamp: 8; -webkit-box-orient: vertical;
-      overflow: hidden;
+      overflow: hidden;color:var(--accent);
     }
   </style>
 </head>
@@ -159,6 +159,7 @@
     <div class="views">
       <button id="viewBubble" type="button" title="Bubble grid" aria-pressed="true">🫧</button>
       <button id="viewFilm" type="button" title="Card carousel" aria-pressed="false">🎞️</button>
+      <button id="missionBtn" type="button" title="Mission Control" hidden>🗂️</button>
     </div>
   </header>
 
@@ -316,7 +317,7 @@
       if (state.list.length === 0) return;
 
       if (view === "film") {
-        if (e.key === "Enter") { document.activeElement?.closest?.(".plant")?.click(); return; }
+        if (e.key === "Enter") { e.preventDefault(); document.activeElement?.closest?.(".plant")?.click(); return; }
         if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
           e.preventDefault();
           root.scrollBy({ left: e.key === "ArrowRight" ? root.clientWidth : -root.clientWidth, behavior: "smooth" });
@@ -327,7 +328,7 @@
       const tiles = [...root.querySelectorAll(".plant")];
       if (!tiles.length) return;
       const cur = document.activeElement?.closest?.(".plant") ?? null;
-      if (e.key === "Enter") { cur?.click(); return; }
+      if (e.key === "Enter") { e.preventDefault(); cur?.click(); return; }
       e.preventDefault();
 
       let i = tiles.indexOf(cur);
@@ -351,13 +352,46 @@
       resizeT = setTimeout(layout, 150);
     });
 
+    // A Plant with a readme.md gets its cleaned text as the card description
+    // (shown in film view); soil.json's "description" is the fallback.
+    function cleanReadme(md) {
+      return md
+        .replace(/\r/g, "")
+        .replace(/^#+\s.*$/m, "")                      // drop the leading heading (dup of the name)
+        .replace(/```[\s\S]*?```/g, "")                // drop fenced code
+        .replace(/`([^`]+)`/g, "$1")
+        .replace(/\*\*([^*]+)\*\*/g, "$1")
+        .replace(/([*_])([^*_\n]+)\1/g, "$2")
+        .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+        .replace(/\n{3,}/g, "\n\n")
+        .trim();
+    }
+    function withReadmes(list) {
+      if (!Array.isArray(list)) return [];
+      return Promise.all(
+        list.map((p) =>
+          !p.hasReadme
+            ? p
+            : fetch("/" + p.id + "/readme.md")
+                .then((r) => (r.ok ? r.text() : ""))
+                .then((t) => { const c = cleanReadme(t); if (c) p.description = c; return p; })
+                .catch(() => p)),
+      );
+    }
+
     // Plain fetch — works in-app (https://localhost) and over the LAN server.
     fetch("/_api/plants")
       .then((r) => (r.ok ? r.json() : []))
+      .then(withReadmes)
       .then(render)
       .catch((e) => { console.error(e); render([]); });
 
     window.Soil && window.Soil.pullToRefresh(false)
+    if (window.Soil && Soil.mission && Soil.mission.open) {
+      var mb = document.getElementById("missionBtn");
+      mb.hidden = false;
+      mb.addEventListener("click", function () { Soil.mission.open(); });
+    }
   </script>
   <script src="index.js"></script>
 </body>

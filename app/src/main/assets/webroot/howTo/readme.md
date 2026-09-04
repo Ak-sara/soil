@@ -1,8 +1,6 @@
 # Hello
 
-Minimal Plant that verifies the Soil runtime:
-
-- served from `https://localhost/hello/`
-- `window.isSecureContext === true` (so service workers / WebCrypto work)
-- `crypto.subtle` is available
-- `window.close()` pops back to the launcher
+Soil is a tiny web server running on your phone. Every folder in its web
+root is a **Plant** — a small web app that Soil serves and shows on the
+home screen. That's the whole idea: make a folder of HTML, open it like a
+site, no laptop, no setup.
