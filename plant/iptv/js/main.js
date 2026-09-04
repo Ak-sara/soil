@@ -1,5 +1,3 @@
-/// <reference path="../../index.d.ts" />
-
 /* Aksara IPTV - app entry: playlist load, channel list UI, EPG, remote keys. */
 (function () {
     'use strict';
@@ -17,11 +15,13 @@
         ENTER: 13, RETURN: 10009,
         CH_UP: 427, CH_DOWN: 428,
         RED: 403,
+        PAUSE: 19,         // Pause/Break — and the vremote ⏸ button
         // desktop-browser aliases for TV-only remote buttons
         ESC: 27,           // -> RETURN (back)
         PAGE_UP: 33,       // -> CH_UP
         PAGE_DOWN: 34,     // -> CH_DOWN
-        R: 82              // -> RED (aspect/stretch)
+        R: 82,             // -> RED (aspect/stretch)
+        SPACE: 32          // -> PAUSE (play/pause)
     };
 
     /* UI layers: 'video' (nothing open), 'list', 'epg', 'settings', 'exit' */
@@ -387,6 +387,11 @@
             case KEY.CH_DOWN:
             case KEY.PAGE_DOWN:
                 playChannel(playingIndex - 1);
+                break;
+            case KEY.PAUSE:
+            case KEY.SPACE:
+                toast(Player.togglePause() ? 'Paused' : 'Playing');
+                e.preventDefault();
                 break;
         }
     }

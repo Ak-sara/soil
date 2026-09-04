@@ -8,7 +8,7 @@
 
     if (typeof webapis !== 'undefined' && webapis.avplay) { return; } // real remote present
 
-    var K = { UP: 38, DOWN: 40, LEFT: 37, RIGHT: 39, OK: 13, BACK: 10009, CH_UP: 427, CH_DOWN: 428 };
+    var K = { UP: 38, DOWN: 40, LEFT: 37, RIGHT: 39, OK: 13, BACK: 10009, CH_UP: 427, CH_DOWN: 428, PAUSE: 19 };
 
     function press(code) {
         var e = new KeyboardEvent('keydown', { bubbles: true, cancelable: true });
@@ -18,24 +18,6 @@
         document.dispatchEvent(e);
         wake();
     }
-
-    var style = document.createElement('style');
-    style.textContent = [
-        '#vremote{position:fixed;left:2.5%;bottom:2.5%;z-index:99999;',
-        'display:grid;grid-template-columns:repeat(3,1fr);gap:12px;width:440px;',
-        'opacity:.2;transition:opacity .25s;-webkit-user-select:none;user-select:none;touch-action:manipulation}',
-        '#vremote.awake{opacity:.96}',
-        '#vremote button{all:unset;box-sizing:border-box;height:118px;',
-        'display:flex;align-items:center;justify-content:center;',
-        'font:600 42px system-ui,sans-serif;color:#fff;',
-        'background:rgba(18,22,18,.74);border:1px solid rgba(255,255,255,.14);',
-        'border-radius:20px;cursor:pointer}',
-        '#vremote button:active{background:rgba(76,175,80,.55);border-color:#4caf50}',
-        '#vremote .ok{background:rgba(76,175,80,.3)}',
-        '#vremote .lbl{font-size:24px;letter-spacing:1px}',
-        '#vremote span{visibility:hidden}'
-    ].join('');
-    document.head.appendChild(style);
 
     var pad = document.createElement('div');
     pad.id = 'vremote';
@@ -53,8 +35,8 @@
     [
         gap(),               cell('▲', K.UP),           gap(),
         cell('◀', K.LEFT), cell('OK', K.OK, 'ok'),      cell('▶', K.RIGHT),
-        gap(),               cell('▼', K.DOWN),         gap(),
-        cell('CH ▲', K.CH_UP, 'lbl'), cell('BACK', K.BACK, 'lbl'), cell('CH ▼', K.CH_DOWN, 'lbl')
+        gap(),               cell('▼', K.DOWN),         cell('CH ▲', K.CH_UP, 'lbl'),
+         cell('BACK', K.BACK, 'lbl'), cell('⏸', K.PAUSE, 'lbl'), cell('CH ▼', K.CH_DOWN, 'lbl')
     ].forEach(function (el) { pad.appendChild(el); });
 
     document.body.appendChild(pad);

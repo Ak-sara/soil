@@ -139,6 +139,7 @@ var Player = (function () {
         statusCb('buffering');
         applyDisplayMode();
         videoEl.onplaying = function () { statusCb('playing'); };
+        videoEl.onpause = function () { statusCb('paused'); };
         videoEl.onended = function () { statusCb('ended'); };
 
         var isHls = /\.m3u8(\?|$)/i.test(url) || url.indexOf('playlist.m3u8') !== -1;
@@ -214,10 +215,25 @@ var Player = (function () {
         if (hasAvplay) { try { webapis.avplay.restore(); } catch (e) {} }
     }
 
+    /* Toggle play/pause on the live stream. Returns true if now paused. */
+    function togglePause() {
+        if (hasAvplay) {
+            try {
+                var s = webapis.avplay.getState();
+                if (s === 'PLAYING') { webapis.avplay.pause(); return true; }
+                webapis.avplay.play(); return false;
+            } catch (e) { return false; }
+        }
+        if (!videoEl) { return false; }
+        if (videoEl.paused) { videoEl.play(); return false; }
+        videoEl.pause(); return true;
+    }
+
     return {
         init: init,
         play: play,
         stop: stop,
+        togglePause: togglePause,
         cycleDisplayMode: cycleDisplayMode,
         currentModeLabel: currentModeLabel,
         suspend: suspend,

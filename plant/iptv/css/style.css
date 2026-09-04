@@ -339,3 +339,20 @@ button.focused {
     display: inline-block;
     min-width: 130px;
 }
+#vremote{
+    position:fixed;left:2.5%;bottom:2.5%;z-index:99999;
+    display:grid;grid-template-columns:repeat(3,1fr);gap:12px;
+    opacity:.4;transition:opacity .25s;
+    -webkit-user-select:none;user-select:none;touch-action:manipulation}
+#vremote.awake{opacity:.96}
+#vremote button{
+    all:unset;box-sizing:border-box;height:10vh;
+    display:flex;align-items:center;justify-content:center;
+    font:600 42px system-ui,sans-serif;color:#fff;
+    background:rgba(18,22,18,.74);border:1px solid rgba(255,255,255,.14);
+    border-radius:20px;cursor:pointer
+}
+#vremote button:active{background:rgba(76,175,80,.55);border-color:#4caf50}
+#vremote .ok{background:rgba(76,175,80,.3)}
+#vremote .lbl{font-size:24px;letter-spacing:1px;padding:0 .6em;}
+#vremote span{visibility:hidden}
