@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Created with Inkscape (http://www.inkscape.org/) -->
+
+<svg
+   width="512"
+   height="512"
+   viewBox="0 0 512 512"
+   version="1.1"
+   id="svg1"
+   xmlns:xlink="http://www.w3.org/1999/xlink"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <defs
+     id="defs1">
+    <linearGradient
+       id="linearGradient11">
+      <stop
+         style="stop-color:#542984;stop-opacity:1;"
+         offset="0.3547"
+         id="stop12" />
+      <stop
+         style="stop-color:#ffe972;stop-opacity:1;"
+         offset="0.9018"
+         id="stop13" />
+    </linearGradient>
+    <linearGradient
+       id="linearGradient10">
+      <stop
+         style="stop-color:#722bd7;stop-opacity:1;"
+         offset="0"
+         id="stop10" />
+      <stop
+         style="stop-color:#000000;stop-opacity:1;"
+         offset="1"
+         id="stop11" />
+    </linearGradient>
+    <radialGradient
+       xlink:href="#linearGradient10"
+       id="radialGradient11"
+       cx="256"
+       cy="256"
+       fx="256"
+       fy="256"
+       r="256"
+       gradientUnits="userSpaceOnUse" />
+    <linearGradient
+       xlink:href="#linearGradient11"
+       id="linearGradient13"
+       x1="143.8"
+       y1="485.4"
+       x2="367.9"
+       y2="25.86"
+       gradientUnits="userSpaceOnUse" />
+  </defs>
+  <g
+     id="layer1">
+    <rect
+       id="rect1"
+       width="512"
+       height="512"
+       x="0"
+       y="0"
+       style="display:inline;fill:url(#linearGradient13)" />
+    <path
+       d="M 0,125 V 512 H 515 C 326,196 121,480 0,125 Z"
+       id="path2"
+       fill="#ffffff"
+       opacity="0.2" />
+    <path
+       d="M 512,386 V 0 H 0 C 189,315 394,31 512,386 Z"
+       id="path3"
+       fill="#ff33aa"
+       opacity="0.3" />
+    <rect
+       id="rect2"
+       width="512"
+       height="512"
+       x="0"
+       y="0"
+       style="display:inline;fill:url(#radialGradient11)"
+       opacity="0.2" />
+    <path
+       d="M 10,0 H 512 V 512 C 215,500 380,0 10,0 Z"
+       id="path1"
+       fill="#000000"
+       opacity="0.1" />
+  </g>
+</svg>

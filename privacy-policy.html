@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Soil — Privacy Policy</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 2.5rem 1.25rem 4rem;
+    font-family: 'Inter', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    line-height: 1.65;
+    color: #1c1c1c;
+    background: #fafafa;
+  }
+  main {
+    max-width: 700px;
+    margin: 0 auto;
+  }
+  h1 { font-size: 1.6rem; margin-bottom: 0.25rem; }
+  h2 { font-size: 1.1rem; margin-top: 2.2rem; border-bottom: 1px solid #e0e0e0; padding-bottom: 0.3rem; }
+  p, li { font-size: 0.98rem; }
+  .meta { color: #666; font-size: 0.9rem; margin-bottom: 2rem; }
+  table { border-collapse: collapse; width: 100%; margin: 1rem 0; font-size: 0.95rem; }
+  th, td { border: 1px solid #ddd; padding: 0.5rem 0.75rem; text-align: left; }
+  th { background: #f0f0f0; }
+  code { background: #eee; padding: 0.1rem 0.35rem; border-radius: 3px; font-size: 0.9em; }
+  a { color: #2a5db0; }
+  footer { margin-top: 3rem; color: #777; font-size: 0.85rem; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Privacy Policy — Soil</h1>
+<p class="meta">Effective date: September 3, 2026 &middot; App: Soil (package <code>com.aksara.soil</code>) &middot;
+Developer: Lin Heriawan (<a href="https://github.com/linheriawan">@linheriawan</a>)</p>
+
+<h2>Summary</h2>
+<p>Soil does not collect, transmit, or sell any personal data. Soil is a local web
+host: it runs entirely on your device, storing and serving files ("Plants")
+from a webroot that lives in the app's own private storage. Nothing you create
+or store in Soil is sent to the developer or to any third-party server.</p>
+
+<h2>What Soil does on your device</h2>
+<ul>
+<li>Renders a launcher and your installed Plants (static HTML/JS/CSS web apps)
+in an in-app WebView, served from <code>https://localhost</code>.</li>
+<li>Optionally runs a local HTTP/WebDAV server so you can manage your Plant
+files from another device on the <strong>same local network</strong> (e.g. your PC or
+Mac). This server is off by default and only runs while you explicitly
+enable it in the app.</li>
+<li>Optionally exposes the webroot to Android's system file picker (Storage
+Access Framework), so file managers on your own device can browse, open,
+create, delete, or rename files inside Soil — with no extra permission
+grant beyond what Android's file picker itself requires.</li>
+</ul>
+
+<h2>Data we collect</h2>
+<p><strong>None.</strong> Soil has no account system, no analytics, no advertising SDK, and no
+crash-reporting SDK, and no backend server operated by the developer. The app
+does not know who you are and has no way to identify you.</p>
+
+<h2>Data that stays on your device or your local network</h2>
+<ul>
+<li><strong>Plant files</strong> you create, install, or edit are stored in the app's
+private app storage on your device. They are never uploaded anywhere by Soil.</li>
+<li><strong>LAN server credentials.</strong> If you turn on the local HTTP/WebDAV server and
+set an optional username/password to protect it, that credential is saved
+in the app's local settings on your device only. It is used solely to
+authenticate connections to the local server and is never sent to the
+developer or any third party.</li>
+<li><strong>Local network traffic.</strong> When the local server is enabled, it accepts
+connections only from devices on your local network (e.g. your home
+Wi-Fi) to let you transfer or edit files. Soil does not relay this traffic
+through the internet or through any server the developer controls.</li>
+</ul>
+
+<h2>Permissions Soil requests, and why</h2>
+<table>
+<tr><th>Permission</th><th>Purpose</th></tr>
+<tr><td><code>INTERNET</code></td><td>Required by Android to open a listening network socket for the local HTTP/WebDAV server. Soil does not use this to send your data to remote servers.</td></tr>
+<tr><td><code>FOREGROUND_SERVICE</code>, <code>FOREGROUND_SERVICE_SPECIAL_USE</code></td><td>Keeps the local server running reliably while you have it turned on, with a persistent notification so you know it's active.</td></tr>
+<tr><td><code>POST_NOTIFICATIONS</code></td><td>Shows the "server running" notification required by the foreground service above.</td></tr>
+</table>
+<p>Soil requests no storage, camera, microphone, location, or contacts
+permission. File access is handled through Android's Storage Access
+Framework and the app's own private storage, not broad storage permissions.</p>
+
+<h2>Third parties</h2>
+<p>Soil does not integrate any third-party analytics, advertising, or data
+collection SDK. If a future version adds a feature that reaches the internet
+beyond your local network (for example, installing a Plant from a public
+GitHub repository), this policy will be updated first to describe exactly
+what is fetched and why, and no such feature transmits data about you to the
+developer.</p>
+
+<h2>Children's privacy</h2>
+<p>Soil is not directed at children and does not knowingly collect any data
+from anyone, including children, because it collects no data at all.</p>
+
+<h2>Changes to this policy</h2>
+<p>If Soil's data practices change, this document will be updated and the
+"Effective date" above will reflect the change. Continued use of the app
+after an update constitutes acceptance of the revised policy.</p>
+
+
+<footer>Soil — part of the <a href="https://ak-sara.github.io/">Ak'sara</a> ecosystem.</footer>
+</main>
+</body>
+</html>

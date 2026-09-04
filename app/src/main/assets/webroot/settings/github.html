@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>GitHub Sync</title>
+  <link href="settings.css" rel="stylesheet"/>
+</head>
+<body>
+  <nav class="tabs">
+    <a href="index.html">Server</a>
+    <a href="github.html" class="active">GitHub Sync</a>
+    <a href="permission.html">Permissions</a>
+    <a href="check.html">Test</a>
+  </nav>
+  <p class="lead">Manually mirror a subdirectory of a <b>public</b> GitHub repo into a Plant folder. No polling — you press Check and Sync.</p>
+
+  <div id="unavailable" class="warn" hidden>
+    Works on the device only (it writes to the webroot and uses the in-app proxy).
+    Open Settings from the Soil launcher, not over the network.
+  </div>
+
+  <section id="add" hidden>
+    <h2>Add target</h2>
+    <div class="grid2">
+      <div><label>Owner</label><input id="f_owner" placeholder="linheriawan" autocapitalize="off" autocomplete="off" spellcheck="false" /></div>
+      <div><label>Repo</label><input id="f_repo" placeholder="my-plant" autocapitalize="off" autocomplete="off" spellcheck="false" /></div>
+    </div>
+    <div class="grid2">
+      <div><label>Branch</label><input id="f_branch" value="main" autocapitalize="off" autocomplete="off" spellcheck="false" /></div>
+      <div><label>Repo subdir <span style="color:#5c665c">(blank = whole repo)</span></label><input id="f_path" placeholder="dist" autocapitalize="off" autocomplete="off" spellcheck="false" /></div>
+    </div>
+    <label>Local Plant folder <span style="color:#5c665c">(webroot-relative)</span></label>
+    <input id="f_dest" placeholder="my-plant" autocapitalize="off" autocomplete="off" spellcheck="false" />
+    <button class="primary" id="addBtn">Add target</button>
+    <div class="msg bad" id="addMsg" hidden></div>
+  </section>
+
+  <section id="list">
+    <h2>Targets</h2>
+    <div id="targets"></div>
+    <div class="empty" id="listEmpty" hidden>No targets yet.</div>
+  </section>
+
+  <script>
+  (function () {
+    'use strict';
+    var Soil = window.Soil;
+    var $ = function (id) { return document.getElementById(id); };
+    var CFG = 'settings/github-targets.json';
+    var API = 'https://api.github.com';
+
+    if (!Soil || !Soil.fs) {
+      $('unavailable').hidden = false;
+      return;
+    }
+    // Writing targets.json / synced files trips the webroot watcher; don't let it
+    // reload this Plant mid-edit.
+    Soil.hotReload(false);
+
+    /* ---------- state ---------- */
+    var state = { targets: [] };
+    function load() {
+      try {
+        if (Soil.fs.exists(CFG)) state = JSON.parse(Soil.fs.read(CFG) || '{}');
+      } catch (e) { state = {}; }
+      if (!state || !Array.isArray(state.targets)) state = { targets: [] };
+    }
+    function persist() {
+      var r = Soil.fs.write(CFG, JSON.stringify(state, null, 2));
+      if (r && r.error) throw new Error(r.error);
+    }
+    var clean = function (s) { return (s || '').trim().replace(/^\/+|\/+$/g, ''); };
+    var keyOf = function (t) { return t.owner + '/' + t.repo + '@' + t.branch + ':' + t.path + '->' + t.dest; };
+
+    /* ---------- github + tar ---------- */
+    function proxied(u) { return '/_api/proxy?url=' + encodeURIComponent(u); }
+
+    async function latestCommit(t) {
+      var u = API + '/repos/' + t.owner + '/' + t.repo + '/commits?sha=' +
+        encodeURIComponent(t.branch) + '&per_page=1' +
+        (t.path ? '&path=' + encodeURIComponent(t.path) : '');
+      var res = await fetch(proxied(u));
+      if (res.status === 404) throw new Error('not found — check owner / repo / branch' + (t.path ? ' / subdir' : ''));
+      if (res.status === 403) throw new Error('GitHub says 403 — rate limited (60/hr for anonymous) or blocked');
+      if (!res.ok) throw new Error('GitHub HTTP ' + res.status);
+      var arr = await res.json();
+      if (!arr.length) throw new Error('no commits touch that path');
+      var c = arr[0];
+      return { sha: c.sha, date: c.commit.committer.date, message: (c.commit.message || '').split('\n')[0] };
+    }
+
+    async function fetchTarGz(t) {
+      var u = API + '/repos/' + t.owner + '/' + t.repo + '/tarball/' + encodeURIComponent(t.branch);
+      var res = await fetch(proxied(u));
+      if (!res.ok) throw new Error('tarball HTTP ' + res.status);
+      var stream = res.body.pipeThrough(new DecompressionStream('gzip'));
+      var reader = stream.getReader(), chunks = [], total = 0, r;
+      while (!(r = await reader.read()).done) { chunks.push(r.value); total += r.value.length; }
+      var out = new Uint8Array(total), p = 0;
+      for (var i = 0; i < chunks.length; i++) { out.set(chunks[i], p); p += chunks[i].length; }
+      return out;
+    }
+
+    function tarStr(b, o, len) {
+      var e = o; while (e < o + len && b[e] !== 0) e++;
+      return String.fromCharCode.apply(null, b.subarray(o, e));
+    }
+    function parseTar(buf) {
+      var files = [], off = 0, dec = new TextDecoder(), longName = null;
+      while (off + 512 <= buf.length) {
+        var block = buf.subarray(off, off + 512);
+        var zero = true;
+        for (var i = 0; i < 512; i++) { if (block[i] !== 0) { zero = false; break; } }
+        if (zero) break;
+        var name = longName || tarStr(block, 0, 100);
+        var prefix = tarStr(block, 345, 155);
+        var size = parseInt((tarStr(block, 124, 12).trim() || '0'), 8) || 0;
+        var type = String.fromCharCode(block[156]);
+        off += 512;
+        var data = buf.subarray(off, off + size);
+        off += Math.ceil(size / 512) * 512;
+        longName = null;
+        if (type === 'x' || type === 'g') {
+          var m = dec.decode(data).match(/\d+ path=([^\n]+)\n/);
+          if (m) longName = m[1];
+          continue;
+        }
+        if (type === 'L') { longName = dec.decode(data).replace(/\0+$/, ''); continue; }
+        if (type === '5' || name.charAt(name.length - 1) === '/') continue;
+        if (type !== '0' && type !== '\0' && type !== '') continue;
+        var full = prefix ? prefix + '/' + name : name;
+        var base = full.slice(full.lastIndexOf('/') + 1);
+        if (base === '.DS_Store' || base.slice(0, 2) === '._') continue;   // AppleDouble / macOS cruft
+        files.push({ path: full, bytes: data.slice() });
+      }
+      return files;
+    }
+
+    function bytesToB64(u8) {
+      var bin = '', CH = 0x8000;
+      for (var i = 0; i < u8.length; i += CH) bin += String.fromCharCode.apply(null, u8.subarray(i, i + CH));
+      return btoa(bin);
+    }
+
+    async function sync(t, say) {
+      say('work', 'reading latest commit…');
+      var head = await latestCommit(t);
+      say('work', 'downloading tarball…');
+      var tar = parseTar(await fetchTarGz(t));
+      if (!tar.length) throw new Error('empty archive');
+      // GitHub wraps everything in one top dir ({owner}-{repo}-{sha}); strip it.
+      var rootDir = tar[0].path.split('/')[0];
+      var wrapped = tar.every(function (f) { return f.path === rootDir || f.path.indexOf(rootDir + '/') === 0; });
+      var prefix = (wrapped ? rootDir + '/' : '') + (t.path ? t.path + '/' : '');
+      var picked = tar.filter(function (f) { return f.path.indexOf(prefix) === 0 && f.path.length > prefix.length; });
+      if (!picked.length) throw new Error("nothing under '" + (t.path || '/') + "' — check the subdir name");
+      say('work', 'writing ' + picked.length + ' file' + (picked.length === 1 ? '' : 's') + '…');
+      for (var i = 0; i < picked.length; i++) {
+        var rel = picked[i].path.slice(prefix.length);
+        var dst = t.dest + '/' + rel;
+        var w = Soil.fs.writeBytes(dst, bytesToB64(picked[i].bytes));
+        if (w && w.error) throw new Error('write ' + rel + ': ' + w.error);
+      }
+      t.sha = head.sha; t.date = head.date; t.message = head.message;
+      t.syncedAt = new Date().toISOString(); t.fileCount = picked.length;
+      persist();
+      say('ok', 'synced ' + picked.length + ' file' + (picked.length === 1 ? '' : 's') +
+        ' @ ' + head.sha.slice(0, 7) + '  ·  ' + head.message);
+      render();
+    }
+
+    /* ---------- render ---------- */
+    var box = $('targets');
+    function ago(iso) {
+      if (!iso) return 'never';
+      var s = (Date.now() - new Date(iso).getTime()) / 1000;
+      if (s < 90) return 'just now';
+      if (s < 5400) return Math.round(s / 60) + ' min ago';
+      if (s < 129600) return Math.round(s / 3600) + ' h ago';
+      return Math.round(s / 86400) + ' d ago';
+    }
+    function render() {
+      box.innerHTML = '';
+      $('listEmpty').hidden = state.targets.length > 0;
+      state.targets.forEach(function (t, idx) {
+        var el = document.createElement('div');
+        el.className = 'target';
+        el.innerHTML =
+          '<div class="id"></div><div class="map"></div><div class="meta"></div>' +
+          '<div class="acts">' +
+          '<button data-a="check">Check</button>' +
+          '<button class="primary" data-a="sync">Sync</button>' +
+          '<button class="ghost" data-a="del">Remove</button>' +
+          '</div><div class="msg" data-msg hidden></div>';
+        el.querySelector('.id').textContent = t.owner + '/' + t.repo + '  @' + t.branch;
+        el.querySelector('.map').textContent = (t.path || '(whole repo)') + '  →  ' + t.dest + '/';
+        el.querySelector('.meta').textContent = t.sha
+          ? 'at ' + t.sha.slice(0, 7) + '  ·  ' + (t.message || '') + '  ·  synced ' + ago(t.syncedAt) + '  ·  ' + (t.fileCount || 0) + ' files'
+          : 'never synced';
+        var msg = el.querySelector('[data-msg]');
+        var say = function (kind, text) { msg.hidden = false; msg.className = 'msg ' + kind; msg.textContent = text; };
+        var busy = function (b) { el.querySelectorAll('button').forEach(function (x) { x.disabled = b; }); };
+        el.querySelector('[data-a="check"]').onclick = async function () {
+          busy(true); say('work', 'checking…');
+          try {
+            var h = await latestCommit(t);
+            if (h.sha === t.sha) say('ok', 'up to date  ·  ' + h.sha.slice(0, 7));
+            else say('ok', 'new commit  ' + h.sha.slice(0, 7) + '  ·  ' + h.date.slice(0, 10) + '  ·  ' + h.message +
+              (t.sha ? '\n(local at ' + t.sha.slice(0, 7) + ')' : '\n(never synced)'));
+          } catch (e) { say('bad', e.message); }
+          busy(false);
+        };
+        el.querySelector('[data-a="sync"]').onclick = async function () {
+          busy(true);
+          try { await sync(t, say); } catch (e) { say('bad', e.message); busy(false); }
+        };
+        el.querySelector('[data-a="del"]').onclick = function () {
+          if (!confirm('Remove target ' + t.owner + '/' + t.repo + '? (local files in ' + t.dest + '/ are left alone)')) return;
+          state.targets.splice(idx, 1);
+          try { persist(); } catch (e) {}
+          render();
+        };
+        box.appendChild(el);
+      });
+    }
+
+    /* ---------- add ---------- */
+    $('add').hidden = false;
+    $('addBtn').onclick = function () {
+      var t = {
+        owner: clean($('f_owner').value),
+        repo: clean($('f_repo').value),
+        branch: clean($('f_branch').value) || 'main',
+        path: clean($('f_path').value),
+        dest: clean($('f_dest').value),
+      };
+      var m = $('addMsg');
+      m.hidden = true;
+      if (!t.owner || !t.repo || !t.dest) { m.hidden = false; m.textContent = 'owner, repo and local folder are required'; return; }
+      if (state.targets.some(function (x) { return keyOf(x) === keyOf(t); })) { m.hidden = false; m.textContent = 'that target already exists'; return; }
+      state.targets.push(t);
+      try { persist(); } catch (e) { m.hidden = false; m.textContent = 'could not write ' + CFG + ': ' + e.message; state.targets.pop(); return; }
+      ['f_owner', 'f_repo', 'f_path', 'f_dest'].forEach(function (id) { $(id).value = ''; });
+      $('f_branch').value = 'main';
+      render();
+    };
+
+    load();
+    render();
+  })();
+  </script>
+</body>
+</html>

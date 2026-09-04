@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Intro on Plant</title>
+  <link href="how.css" rel="stylesheet"/>
+</head>
+<body>
+  <div class="head">
+    <h1>window.Soil reference</h1>
+    <button class="sm" onclick="location.href='index.html'">← Welcome</button>
+  </div>
+
+  <main>
+    <p>A Plant is a folder of static web files under the webroot, with a
+    <code>soil.json</code>. On the device, <code>window.Soil</code> is injected
+    into every Plant. Over the LAN it is absent — pages are read-only there.</p>
+
+    <h2>Capability permissions</h2>
+    <p>Privileged parts of <code>window.Soil</code> are gated per Plant. Declare
+    what you need in <code>soil.json</code>:</p>
+    <pre><code>{
+  "name": "My Plant",
+  "capabilities": { "fs": "myplant/" }   // or  "fs": true  for the whole webroot
+}</code></pre>
+    <p>The first time the Plant calls
+    <code>Soil.fs.write / writeBytes / mkdir / remove / rename</code> the user gets
+    one <b>Allow / Deny</b> dialog. The choice is remembered and listed in
+    <b>Settings&nbsp;→&nbsp;Permissions</b>, where it can be revoked. Reads
+    (<code>Soil.fs.read / list / stat</code>) are never gated.</p>
+    <ul style="margin:.4em 0 0 0; padding-left:20px; color:#cfe0cf; font-size:14px;">
+      <li>capability not declared &rarr; the call returns
+        <code>{error: "no fs capability in soil.json"}</code></li>
+      <li>write outside the declared folder &rarr; <code>{error: "outside the granted fs scope"}</code></li>
+      <li>Plants with <code>"system": true</code> are trusted — no prompt</li>
+      <li><b>sql</b> needs no grant: each Plant's databases are auto-isolated as
+        <code>&lt;plant&gt;__&lt;name&gt;</code></li>
+      <li><b>net</b> is gated by a host allowlist; <b>secrets</b> needs no grant
+        (per-Plant, no getter) — both covered below</li>
+    </ul>
+
+    <h2>Read-only REST (works on device and over LAN)</h2>
+    <pre><code>GET /_api/plants                    -&gt; [{id,name,description,category,version,entry,cover,hasReadme}]
+GET /_api/fs/list?path=hello        -&gt; [{name,dir,size,mtime}]
+GET /_api/fs/stat?path=hello        -&gt; {exists,dir,size,mtime}
+GET /_api/fs/read?path=hello/x.txt  -&gt; the file bytes
+GET /_api/proxy?url=&lt;encoded&gt;        -&gt; fetch a remote URL server-side (device only)</code></pre>
+
+    <h2>window.Soil.sql — a private SQLite database</h2>
+    <p>Files live in the app's private storage, never the webroot. Database name
+    is <code>[A-Za-z0-9_-]</code> only.</p>
+    <pre><code>Soil.sql.exec('demo', 'CREATE TABLE IF NOT EXISTS note (id INTEGER PRIMARY KEY, body TEXT, at TEXT)');
+Soil.sql.exec('demo', 'INSERT INTO note (body, at) VALUES (?, ?)', ['hello', new Date().toISOString()]);
+// -&gt; { changes: 1, lastInsertRowid: 3 }
+
+Soil.sql.query('demo', 'SELECT * FROM note ORDER BY id DESC LIMIT ?', [5]);
+// -&gt; { columns: ['id','body','at'], rows: [ { id: 3, body: 'hello', at: '...' } ] }
+
+Soil.sql.list();          // -&gt; ['demo', ...]
+Soil.sql.drop('demo');    // -&gt; { deleted: true }</code></pre>
+    <button class="sm" onclick="runSql()">Run the snippet</button>
+    <div class="out" id="sqlOut"></div>
+
+    <h2>window.Soil.telegram — send yourself a message</h2>
+    <p>Just HTTPS to <code>api.telegram.org</code> through the in-app proxy. You
+    pass the bot token each call; store it in this Plant's
+    <code>localStorage</code>.</p>
+    <p class="note">Every Plant shares one <code>localStorage</code> (same origin),
+    so a token there is readable by any installed Plant. Use
+    <code>Soil.secrets</code> + <code>sendSecure</code> below to keep it out of
+    page JS entirely.</p>
+    <pre><code>const token = localStorage.getItem('tg.token');   // "123456:ABC-DEF..."
+Soil.telegram.send(token, chatId, 'ping from Soil')
+  .then(r =&gt; console.log(r.ok, r.result &amp;&amp; r.result.message_id));
+
+Soil.telegram.updates(token);          // getUpdates — find your chat_id here
+Soil.telegram.api(token, 'getMe', {}); // any Bot API method</code></pre>
+    <input id="tgToken" placeholder="bot token" />
+    <input id="tgChat" placeholder="chat_id" />
+    <button class="sm" onclick="runTg()">Save token &amp; send</button>
+    <div class="out" id="tgOut"></div>
+
+    <h2>window.Soil.net — gated fetch + secrets vault</h2>
+    <p><code>net.fetch</code> goes through native code: no CORS, no
+    mixed-content block, and it can carry a secret the page never sees. Declare
+    the hosts in <code>soil.json</code>:</p>
+    <pre><code>{ "capabilities": { "net": ["api.telegram.org", "api.github.com"] } }</code></pre>
+    <p>First call to a new host &rarr; one Allow/Deny prompt. A call to a host not
+    on the list fails.</p>
+    <pre><code>const r = await Soil.net.fetch('https://api.github.com/repos/x/y');
+r.status; r.headers['content-type']; JSON.parse(r.body);
+
+// secrets: set / has / delete / names — no getter
+Soil.secrets.set('tg', '123456:ABC-DEF...');
+Soil.secrets.has('tg');            // true
+Soil.secrets.names();              // ['tg']
+
+// use a secret without ever reading it back:
+await Soil.net.fetch('https://api.example.com/thing',
+  { secret: 'apikey' });          // → header  Authorization: Bearer &lt;value&gt;
+await Soil.net.fetch('https://host/path?k={secret}',
+  { secret: 'apikey' });          // → "{secret}" in the URL is substituted
+
+// Telegram with a vaulted token:
+Soil.telegram.sendSecure('tg', chatId, 'no token in page JS');</code></pre>
+    <input id="secName" placeholder="secret name (e.g. tg)" />
+    <input id="secVal" placeholder="value" />
+    <button class="sm" onclick="runSec()">secrets.set &amp; list</button>
+    <div class="out" id="secOut"></div>
+
+    <h2>Other window.Soil bits</h2>
+    <pre><code>Soil.version()               // shim version
+Soil.hotReload(false)        // stop this Plant reloading on a webroot change
+Soil.pullToRefresh(true)     // opt in to pull-to-reload (off by default now)
+window.close()               // pop this Plant off the window stack
+Soil.fs.read / write / list / mkdir / remove / rename   // webroot files (write = gated)
+Soil.sql.exec / query / list / drop                     // private SQLite (auto-isolated)
+Soil.net.fetch                                          // gated fetch (host allowlist)
+Soil.secrets.set / has / delete / names                 // Keystore vault (no getter)
+Soil.perm.list / revoke / log / logClear                // grants + activity log
+Soil.mission.data / select / close / dismiss            // the window switcher
+Soil.server.status / start / stop / configure           // the LAN server</code></pre>
+  </main>
+
+  <script>
+    var $ = function (id) { return document.getElementById(id); };
+    function show(id, v) { $(id).textContent = typeof v === 'string' ? v : JSON.stringify(v, null, 1); }
+
+    function runSql() {
+      if (!window.Soil || !Soil.sql) return show('sqlOut', 'run this on the device');
+      Soil.sql.exec('demo', 'CREATE TABLE IF NOT EXISTS note (id INTEGER PRIMARY KEY, body TEXT, at TEXT)');
+      var ins = Soil.sql.exec('demo', 'INSERT INTO note (body, at) VALUES (?, ?)', ['hello', new Date().toISOString()]);
+      var rows = Soil.sql.query('demo', 'SELECT * FROM note ORDER BY id DESC LIMIT 5');
+      show('sqlOut', { inserted: ins, latest: rows, databases: Soil.sql.list() });
+    }
+
+    function runSec() {
+      if (!window.Soil || !Soil.secrets) return show('secOut', 'run this on the device');
+      var name = $('secName').value.trim();
+      var val = $('secVal').value;
+      if (!name || !val) return show('secOut', 'name and value required');
+      var r = Soil.secrets.set(name, val);
+      $('secVal').value = '';
+      show('secOut', { set: r, has: Soil.secrets.has(name), names: Soil.secrets.names() });
+    }
+
+    function runTg() {
+      if (!window.Soil || !Soil.telegram) return show('tgOut', 'run this on the device');
+      var token = $('tgToken').value.trim();
+      var chat = $('tgChat').value.trim();
+      if (!token || !chat) return show('tgOut', 'token and chat_id required');
+      localStorage.setItem('tg.token', token);
+      show('tgOut', 'sending…');
+      Soil.telegram.send(token, chat, 'ping from Soil ' + new Date().toLocaleTimeString())
+        .then(function (r) { show('tgOut', r); })
+        .catch(function (e) { show('tgOut', 'failed: ' + e.message); });
+    }
+
+    if (window.Soil) {
+      var t = localStorage.getItem('tg.token');
+      if (t) $('tgToken').value = t;
+    }
+  </script>
+</body>
+</html>

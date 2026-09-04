@@ -225,6 +225,7 @@ class HttpServer(
     private fun delete(file: File): Response {
         if (!file.exists()) return newFixedLengthResponse(Response.Status.NOT_FOUND, MIME_PLAINTEXT, "Not found")
         if (file == root) return newFixedLengthResponse(Response.Status.FORBIDDEN, MIME_PLAINTEXT, "Cannot delete root")
+        if (fs.isProtected(file)) return newFixedLengthResponse(Response.Status.FORBIDDEN, MIME_PLAINTEXT, "Protected system Plant")
         file.deleteRecursively()
         return newFixedLengthResponse(Response.Status.NO_CONTENT, MIME_PLAINTEXT, "")
     }
@@ -248,10 +249,16 @@ class HttpServer(
         }
         val dest = resolve(destPath)
             ?: return newFixedLengthResponse(Response.Status.FORBIDDEN, MIME_PLAINTEXT, "Bad Destination")
+        if (move && fs.isProtected(source)) {
+            return newFixedLengthResponse(Response.Status.FORBIDDEN, MIME_PLAINTEXT, "Protected system Plant")
+        }
         val overwrite = session.headers["overwrite"]?.uppercase() != "F"
         val existed = dest.exists()
         if (existed && !overwrite) {
             return newFixedLengthResponse(Response.Status.PRECONDITION_FAILED, MIME_PLAINTEXT, "Exists")
+        }
+        if (existed && fs.isProtected(dest)) {
+            return newFixedLengthResponse(Response.Status.FORBIDDEN, MIME_PLAINTEXT, "Protected system Plant")
         }
         dest.parentFile?.mkdirs()
         if (existed) dest.deleteRecursively()

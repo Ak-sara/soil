@@ -1,0 +1,7 @@
+{
+  "name": "Chat",
+  "version": "0.1.0",
+  "description": "Local LLM chat — bring your own OpenAI-compatible key.",
+  "category": "tools",
+  "capabilities": { "net": ["api.cerebras.ai", "api.groq.com"] }
+}

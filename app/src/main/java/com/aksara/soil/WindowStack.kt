@@ -53,6 +53,9 @@ class WindowStack(
          * (Android throws "WebView method called on wrong thread").
          */
         var title: String = "…"
+
+        /** Webroot dir of the loaded page ("settings", "howTo", "" for the launcher). */
+        @Volatile var plant: String = ""
     }
 
     private val windows = ArrayList<Win>()
@@ -174,21 +177,40 @@ class WindowStack(
 
     // --- internals -----------------------------------------------------
 
-    /** Refresh a window's cached title. Called on the UI thread from onPageFinished. */
+    /** Refresh a window's cached title + owning Plant. Called on the UI thread from onPageFinished. */
     private fun captureTitle(view: WebView) {
         val win = windows.firstOrNull { it.web === view } ?: return
         win.title = view.title?.takeIf { it.isNotBlank() && !it.startsWith("http") }
             ?: view.url?.removePrefix("https://localhost/")?.trim('/')?.ifEmpty { "launcher" }
             ?: "plant"
+        win.plant = view.url
+            ?.substringAfter("://localhost/", "")
+            ?.substringBefore('/')
+            ?.substringBefore('?')
+            ?: ""
     }
+
+    /** The webroot dir that owns [view] ("" = launcher). Safe to read from a binder thread. */
+    fun plantIdOf(view: WebView): String =
+        try { windows.firstOrNull { it.web === view }?.plant ?: "" } catch (_: Exception) { "" }
 
     private fun newWindow(): WebView {
         snapshotTop()
         val web = createWebView()
-        val host = SwipeRefreshLayout(activity).apply {
+        // Only offer pull-to-reload when the WebView is genuinely scrolled to the
+        // very top, and only after a deliberate long pull — otherwise a normal
+        // "scroll back up to the top" flick trips the spinner.
+        val host = object : SwipeRefreshLayout(activity) {
+            override fun canChildScrollUp(): Boolean = web.scrollY > 0
+        }.apply {
             setColorSchemeColors(0xFF4CAF50.toInt())
             setProgressBackgroundColorSchemeColor(0xFF161A16.toInt())
             setProgressViewOffset(false, 0, (72 * resources.displayMetrics.density).toInt())
+            setDistanceToTriggerSync((130 * resources.displayMetrics.density).toInt())
+            // Off by default — it stole one-finger scroll at the top of a page,
+            // and the file-watcher already auto-reloads during dev. A Plant that
+            // wants a manual reload gesture calls Soil.pullToRefresh(true).
+            isEnabled = false
             addView(web, FrameLayout.LayoutParams(MATCH, MATCH))
             setOnRefreshListener { web.reload() }
         }
@@ -257,8 +279,10 @@ class WindowStack(
             allowFileAccess = false
             allowContentAccess = false
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-            setSupportZoom(false)
-            builtInZoomControls = false
+            // Pinch-to-zoom on, no on-screen +/- buttons. A Plant that doesn't
+            // want it sets user-scalable=no in its own viewport meta.
+            setSupportZoom(true)
+            builtInZoomControls = true
             displayZoomControls = false
             cacheMode = WebSettings.LOAD_DEFAULT
             userAgentString = "$userAgentString Soil/${BuildConfig.VERSION_NAME}"
@@ -278,43 +302,43 @@ class WindowStack(
         return view
     }
 
-    // --- 3-finger gesture (was ShellContainer) --------------------------
+    // --- 3-finger swipe-up → Mission Control ---------------------------------
+    // Handled in dispatchTouchEvent (not onInterceptTouchEvent) so it still works
+    // after the WebView has called requestDisallowInterceptTouchEvent(true) for
+    // its own scroll — otherwise the gesture only fires when all three fingers
+    // land near-simultaneously.
 
-    private var tracking = false
-    private var fired = false
-    private var startX = 0f
-    private var startY = 0f
-    private val threshold = 90f * resources.displayMetrics.density
-
-    override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
-        if (ev.actionMasked == MotionEvent.ACTION_POINTER_DOWN && ev.pointerCount == 3) {
-            tracking = true
-            fired = false
-            startX = avg(ev, true)
-            startY = avg(ev, false)
-            return true // steal it from the children; no zoom
-        }
-        return false
-    }
+    private var g3tracking = false
+    private var g3fired = false
+    private var g3startX = 0f
+    private var g3startY = 0f
+    private val g3threshold = 80f * resources.displayMetrics.density
 
     @SuppressLint("ClickableViewAccessibility")
-    override fun onTouchEvent(ev: MotionEvent): Boolean {
-        if (!tracking) return false
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         when (ev.actionMasked) {
-            MotionEvent.ACTION_MOVE -> {
-                if (!fired && ev.pointerCount >= 3) {
-                    val dy = startY - avg(ev, false) // upward = positive
-                    val dx = abs(avg(ev, true) - startX)
-                    if (dy > threshold && dy > dx) {
-                        fired = true
+            MotionEvent.ACTION_POINTER_DOWN ->
+                if (ev.pointerCount >= 3) {
+                    g3tracking = true
+                    g3fired = false
+                    g3startX = avg(ev, true)
+                    g3startY = avg(ev, false)
+                }
+            MotionEvent.ACTION_MOVE ->
+                if (g3tracking && !g3fired && ev.pointerCount >= 3) {
+                    val dy = g3startY - avg(ev, false)          // upward = positive
+                    val dx = abs(avg(ev, true) - g3startX)
+                    if (dy > g3threshold && dy > dx * 1.5f) {
+                        g3fired = true
                         onThreeFingerSwipeUp?.invoke()
                     }
                 }
-            }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> tracking = false
-            MotionEvent.ACTION_POINTER_UP -> if (ev.pointerCount <= 2) tracking = false
+            MotionEvent.ACTION_POINTER_UP -> if (ev.pointerCount - 1 < 3) g3tracking = false
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> g3tracking = false
         }
-        return true
+        // Swallow the stream while 3 fingers are down so the page underneath
+        // doesn't pinch-zoom / multi-scroll.
+        return if (g3tracking) true else super.dispatchTouchEvent(ev)
     }
 
     private fun avg(ev: MotionEvent, x: Boolean): Float {

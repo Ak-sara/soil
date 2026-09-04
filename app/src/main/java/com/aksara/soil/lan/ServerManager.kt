@@ -11,6 +11,7 @@ import org.json.JSONObject
  */
 object ServerManager {
 
+    /** Android can't bind &lt; 1024 without root, so the lowest usable default is 8080. */
     data class HttpConfig(
         val port: Int = 8080,
         val user: String = "",
@@ -33,7 +34,7 @@ object ServerManager {
     fun loadPrefs(ctx: Context) {
         val p = prefs(ctx)
         httpConfig = HttpConfig(
-            port = p.getInt("http_port", 8080),
+            port = p.getInt("http_port", 8080).let { if (it in 1024..65535) it else 8080 },
             user = p.getString("http_user", "") ?: "",
             password = p.getString("http_pass", "") ?: "",
             writers = parseIps(p.getString("http_writers", "")),
@@ -49,8 +50,11 @@ object ServerManager {
     }
 
     fun configure(ctx: Context, port: Int?, user: String?, password: String?, writers: List<String>?) {
+        require(port == null || port in 1024..65535) {
+            "port must be 1024-65535 (Android cannot bind below 1024 without root)"
+        }
         httpConfig = httpConfig.copy(
-            port = port?.takeIf { it in 1024..65535 } ?: httpConfig.port,
+            port = port ?: httpConfig.port,
             user = user ?: httpConfig.user,
             password = password ?: httpConfig.password,
             writers = writers ?: httpConfig.writers,
@@ -101,13 +105,6 @@ object ServerManager {
                 put("hasPassword", httpConfig.password.isNotEmpty())
                 put("writers", org.json.JSONArray(httpConfig.writers))
                 put("url", if (ip != null) "http://$ip:${httpConfig.port}/" else JSONObject.NULL)
-            },
-        )
-        put(
-            "sshd",
-            JSONObject().apply {
-                put("running", false)
-                put("available", false)
             },
         )
     }.toString()

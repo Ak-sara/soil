@@ -110,13 +110,125 @@
   // Read-only data (list plants, read/list/stat files) is portable HTTP now —
   // fetch('/_api/...'). window.Soil is only the non-portable bits: shell control,
   // per-Plant WebView toggles, the LAN-server switch, and fs writes (for editor).
+  // A private SQLite database per name (letters/digits/_/- only). Lives in the
+  // app's databases/ dir, never in the webroot. exec() → {changes,
+  // lastInsertRowid}; query() → {columns, rows:[{col:val}]}; blobs come back as
+  // base64 strings.
+  var sql = {
+    exec: function (db, statement, params) {
+      try { return JSON.parse(n.sqlExec(db, statement, JSON.stringify(params || []))); }
+      catch (e) { return { error: String(e) }; }
+    },
+    query: function (db, statement, params) {
+      try { return JSON.parse(n.sqlQuery(db, statement, JSON.stringify(params || []))); }
+      catch (e) { return { error: String(e) }; }
+    },
+    list: function () { try { return JSON.parse(n.sqlList() || '[]'); } catch (e) { return []; } },
+    drop: function (db) { try { return JSON.parse(n.sqlDrop(db)); } catch (e) { return { error: String(e) }; } }
+  };
+
+  // Native fetch — bypasses CORS / mixed-content, host-gated by the Plant's
+  // "net" capability. opts: { method, headers, body, secret, secretHeader,
+  // secretFormat }. With `secret`, a "{secret}" token in the URL is substituted,
+  // otherwise the value is sent as `secretHeader` (default Authorization) using
+  // `secretFormat` (default "Bearer {}"). Resolves to { status, headers, body }.
+  var netCbs = {}, netId = 0;
+  window.__soilNet = function (id, res) {
+    var cb = netCbs[id];
+    if (!cb) return;
+    delete netCbs[id];
+    if (res && res.error) cb.reject(new Error(res.error));
+    else cb.resolve(res);
+  };
+  window.__soilNetChunk = function (id, text) {
+    var cb = netCbs[id];
+    if (cb && cb.onChunk) { try { cb.onChunk(text); } catch (e) {} }
+  };
+  window.__soilNetDone = function (id, res) {
+    var cb = netCbs[id];
+    if (!cb) return;
+    delete netCbs[id];
+    if (res && res.error) cb.reject(new Error(res.error));
+    else cb.resolve(res || { ok: true });
+  };
+  var net = {
+    fetch: function (url, opts) {
+      return new Promise(function (resolve, reject) {
+        var id = ++netId;
+        netCbs[id] = { resolve: resolve, reject: reject };
+        try { n.netFetch(id, url, JSON.stringify(opts || {})); }
+        catch (e) { delete netCbs[id]; reject(e); }
+      });
+    },
+    // stream(url, opts, onChunk) — onChunk(text) fires per raw body fragment
+    // (reassemble SSE / lines yourself). Resolves when the stream ends.
+    stream: function (url, opts, onChunk) {
+      return new Promise(function (resolve, reject) {
+        var id = ++netId;
+        netCbs[id] = { onChunk: onChunk || function () {}, resolve: resolve, reject: reject };
+        try { n.netStream(id, url, JSON.stringify(opts || {})); }
+        catch (e) { delete netCbs[id]; reject(e); }
+      });
+    }
+  };
+
+  // Per-Plant secret store, Keystore-encrypted. No getter — set / check / delete
+  // / list names only; a value is usable via net.fetch({ secret: name }).
+  var secrets = {
+    set: function (name, value) { try { return JSON.parse(n.secretsSet(name, String(value))); } catch (e) { return { error: String(e) }; } },
+    has: function (name) { return n.secretsHas(name) === 'true'; },
+    delete: function (name) { try { return JSON.parse(n.secretsDelete(name)); } catch (e) { return { error: String(e) }; } },
+    names: function () { try { return JSON.parse(n.secretsNames() || '[]'); } catch (e) { return []; } }
+  };
+
+  // Telegram Bot API sugar. api()/send()/updates() take the bot token directly
+  // (keep it in localStorage). sendSecure(name, ...) pulls the token from the
+  // secrets vault instead — the token never enters page JS.
+  var telegram = {
+    api: function (token, method, params) {
+      var u = 'https://api.telegram.org/bot' + encodeURIComponent(token) + '/' + method;
+      var qs = Object.keys(params || {})
+        .map(function (k) { return encodeURIComponent(k) + '=' + encodeURIComponent(params[k]); })
+        .join('&');
+      if (qs) u += '?' + qs;
+      return fetch('/_api/proxy?url=' + encodeURIComponent(u)).then(function (r) { return r.json(); });
+    },
+    send: function (token, chatId, text) {
+      return telegram.api(token, 'sendMessage', { chat_id: chatId, text: text });
+    },
+    updates: function (token, offset) {
+      return telegram.api(token, 'getUpdates', offset ? { offset: offset } : {});
+    },
+    sendSecure: function (secretName, chatId, text) {
+      var u = 'https://api.telegram.org/bot{secret}/sendMessage?chat_id=' +
+        encodeURIComponent(chatId) + '&text=' + encodeURIComponent(text);
+      return net.fetch(u, { secret: secretName }).then(function (r) {
+        try { return JSON.parse(r.body); } catch (e) { return r; }
+      });
+    }
+  };
+
   window.Soil = {
     version: function () { return n.version(); },
     pullToRefresh: function (on) { n.setPullToRefresh(on !== false); },
     hotReload: function (on) { n.setHotReload(on !== false); },
     fs: fs,
+    sql: sql,
+    net: net,
+    secrets: secrets,
+    telegram: telegram,
+    // Capability grants. list()/revoke() work from a system Plant only
+    // (Settings → Permissions); other Plants get [] / an error.
+    perm: {
+      list: function () { try { return JSON.parse(n.permList() || '[]'); } catch (e) { return []; } },
+      revoke: function (plant, cap) { try { return JSON.parse(n.permRevoke(plant, cap)); } catch (e) { return { error: String(e) }; } },
+      debug: function () { try { return JSON.parse(n.permDebug()); } catch (e) { return { error: String(e) }; } },
+      log: function (limit) { try { return JSON.parse(n.permLog(limit || 100) || '[]'); } catch (e) { return []; } },
+      logClear: function () { try { return JSON.parse(n.permLogClear()); } catch (e) { return { error: String(e) }; } }
+    },
     mission: {
       data: function () { try { return JSON.parse(n.missionData() || '[]'); } catch (e) { return []; } },
+      open: function () { n.missionOpen(); },
       select: function (id) { n.missionSelect(id); },
       close: function (id) { n.missionClose(id); },
       dismiss: function () { n.missionDismiss(); }

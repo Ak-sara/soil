@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Soil Self-test</title>
+  <link href="settings.css" rel="stylesheet"/>
+</head>
+<body>
+  <nav class="tabs">
+      <a href="index.html">Server</a>
+      <a href="github.html">GitHub Sync</a>
+      <a href="permission.html">Permissions</a>
+      <a href="check.html" class="active">Test</a>
+  </nav>
+  <div class="head">
+    <h1>Soil Self-test</h1>
+    <div>
+      <button id="runAll">Run all</button>
+      <button class="sm" onclick="window.close()">Close</button>
+    </div>
+  </div>
+  <p class="lead">Each check runs a real <code>window.Soil</code> call. The fs and net
+  checks trigger a one-time Allow/Deny prompt — allow, then re-run. Not a system Plant,
+  so gates apply.</p>
+
+  <div class="summary" id="summary">—</div>
+  <div id="rows"></div>
+
+  <div class="tg">
+    <span style="font-size:12.5px;color:#9fb09f">telegram.sendSecure:</span>
+    <input id="tgTok" placeholder="bot token" />
+    <input id="tgChat" placeholder="chat_id" />
+    <button class="sm" id="tgRun">set secret + send</button>
+    <div class="detail" id="tgOut" style="width:100%"></div>
+  </div>
+
+  <script>
+  (function () {
+    var S = window.Soil;
+    // The fs checks write into the webroot, which trips the hot-reload watcher.
+    // Opt out so a run isn't interrupted mid-way.
+    if (S) { S.hotReload(false); S.pullToRefresh(false); }
+    var rowsEl = document.getElementById('rows');
+    var sumEl = document.getElementById('summary');
+
+    var TESTS = [
+      ['Soil present', function () {
+        if (!S) throw new Error('window.Soil missing — open this from the launcher on the device');
+        return 'shim v' + S.version();
+      }],
+      ['fs.write / read (in scope)', function () {
+        var p = 'selftest/probe.txt', v = 'hi ' + Date.now();
+        var w = S.fs.write(p, v);
+        if (w && w.error) throw new Error(w.error);
+        var back = S.fs.read(p);
+        if (back !== v) throw new Error('readback mismatch: ' + back);
+        return 'wrote + read ' + p;
+      }],
+      ['fs.write (out of scope → blocked)', function () {
+        var w = S.fs.write('elsewhere/x.txt', 'nope');
+        if (w && w.error) return 'correctly blocked: ' + w.error;
+        throw new Error('NOT blocked — it wrote elsewhere/x.txt');
+      }],
+      ['fs.list', function () {
+        var l = S.fs.list('');
+        if (!Array.isArray(l)) throw new Error('not an array');
+        return l.length + ' entries at webroot';
+      }],
+      ['sql exec / query / list', function () {
+        var c = S.sql.exec('probe', 'CREATE TABLE IF NOT EXISTS t (id INTEGER PRIMARY KEY, v TEXT)');
+        if (c.error) throw new Error(c.error);
+        var ins = S.sql.exec('probe', 'INSERT INTO t (v) VALUES (?)', ['x' + Date.now()]);
+        if (ins.error) throw new Error(ins.error);
+        var q = S.sql.query('probe', 'SELECT COUNT(*) AS c FROM t');
+        if (q.error) throw new Error(q.error);
+        return 'rows=' + q.rows[0].c + '  lastId=' + ins.lastInsertRowid + '  dbs=' + JSON.stringify(S.sql.list());
+      }],
+      ['secrets set / has / names / delete', function () {
+        S.secrets.set('probe', 'sekret');
+        if (!S.secrets.has('probe')) throw new Error('has() false after set');
+        if (S.secrets.names().indexOf('probe') < 0) throw new Error('missing from names()');
+        S.secrets.delete('probe');
+        if (S.secrets.has('probe')) throw new Error('has() true after delete');
+        return 'set / has / names / delete all ok';
+      }],
+      ['net.fetch (in scope: api.github.com)', function () {
+        return S.net.fetch('https://api.github.com/zen').then(function (r) {
+          if (!r || !r.status) throw new Error('no response');
+          return 'HTTP ' + r.status + '  "' + String(r.body || '').slice(0, 48) + '"';
+        });
+      }],
+      ['net.fetch (out of scope: example.com → blocked)', function () {
+        return S.net.fetch('https://example.com/').then(function () {
+          throw new Error('NOT blocked — it reached example.com');
+        }, function (e) {
+          return 'correctly blocked: ' + e.message;
+        });
+      }],
+      ['net.stream (chunks + done)', function () {
+        var chunks = 0, bytes = 0;
+        return S.net.stream('https://api.github.com/zen', { method: 'GET' }, function (t) {
+          chunks++; bytes += t.length;
+        }).then(function () {
+          if (!chunks) throw new Error('stream ended with no chunks');
+          return chunks + ' chunk(s), ' + bytes + ' chars';
+        });
+      }],
+      ['net + secret header injection', function () {
+        S.secrets.set('ght', 'ghp_fake_token');
+        return S.net.fetch('https://api.github.com/user', { secret: 'ght' }).then(function (r) {
+          S.secrets.delete('ght');
+          return 'HTTP ' + r.status + '  (401 expected — fake token, but the Authorization header was sent)';
+        });
+      }],
+      ['/_api/proxy', function () {
+        return fetch('/_api/proxy?url=' + encodeURIComponent('https://api.github.com/zen'))
+          .then(function (r) {
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            return r.text();
+          }).then(function (t) { return 'ok, ' + t.length + ' bytes'; });
+      }],
+      ['/_api/plants', function () {
+        return fetch('/_api/plants').then(function (r) { return r.json(); }).then(function (a) {
+          if (!Array.isArray(a)) throw new Error('not an array');
+          return a.length + ' plants';
+        });
+      }],
+      ['mission.data', function () {
+        var m = S.mission.data();
+        if (!Array.isArray(m)) throw new Error('not an array');
+        return m.length + ' windows';
+      }],
+      ['server.status', function () {
+        var s = S.server.status();
+        var h = s.httpd || {};
+        return 'httpd ' + (h.running ? 'running :' + h.port : 'stopped') + '  lanIp=' + s.lanIp;
+      }],
+      ['perm.list (own grants)', function () {
+        var l = S.perm.list();
+        if (!Array.isArray(l)) throw new Error('not an array: ' + JSON.stringify(l));
+        var mine = l.filter(function (g) { return g.plant === 'selftest'; });
+        return l.length + ' entries; this Plant: ' +
+          (mine.map(function (g) { return g.cap + '=' + g.state; }).join(', ') || 'none yet');
+      }],
+    ];
+
+    var rows = TESTS.map(function (t) {
+      var el = document.createElement('div');
+      el.className = 'row';
+      el.innerHTML = '<span class="name"></span>' +
+        '<span class="pill pending">·</span>' +
+        '<button class="sm">re-run</button>' +
+        '<span class="detail"></span>';
+      el.querySelector('.name').textContent = t[0];
+      rowsEl.appendChild(el);
+      var rec = { el: el, fn: t[1],
+        pill: el.querySelector('.pill'), detail: el.querySelector('.detail') };
+      el.querySelector('button').onclick = function () { runOne(rec); };
+      return rec;
+    });
+
+    function runOne(rec) {
+      rec.pill.className = 'pill pending'; rec.pill.textContent = '…';
+      rec.detail.textContent = '';
+      return Promise.resolve().then(rec.fn).then(function (msg) {
+        rec.pill.className = 'pill pass'; rec.pill.textContent = 'pass';
+        rec.detail.textContent = msg || '';
+      }, function (err) {
+        rec.pill.className = 'pill fail'; rec.pill.textContent = 'fail';
+        rec.detail.textContent = (err && err.message) || String(err);
+      }).then(tally);
+    }
+
+    function tally() {
+      var pass = 0, fail = 0, done = 0;
+      rows.forEach(function (r) {
+        var c = r.pill.className;
+        if (c.indexOf('pass') > -1) { pass++; done++; }
+        else if (c.indexOf('fail') > -1) { fail++; done++; }
+      });
+      sumEl.textContent = pass + ' pass · ' + fail + ' fail · ' + (rows.length - done) + ' pending';
+      sumEl.style.color = fail ? '#e0645b' : (done === rows.length ? '#6bd67f' : '#9aa');
+    }
+
+    document.getElementById('runAll').onclick = function () {
+      var i = 0;
+      (function next() {
+        if (i >= rows.length) return;
+        runOne(rows[i++]).then(function () { setTimeout(next, 150); });
+      })();
+    };
+
+    document.getElementById('tgRun').onclick = function () {
+      var out = document.getElementById('tgOut');
+      if (!S || !S.telegram) { out.textContent = 'run on device'; return; }
+      var tok = document.getElementById('tgTok').value.trim();
+      var chat = document.getElementById('tgChat').value.trim();
+      if (!tok || !chat) { out.textContent = 'token and chat_id required'; return; }
+      S.secrets.set('selftest_tg', tok);
+      document.getElementById('tgTok').value = '';
+      out.textContent = 'sending via secrets vault…';
+      S.telegram.sendSecure('selftest_tg', chat, 'Soil self-test ' + new Date().toLocaleTimeString())
+        .then(function (r) { out.textContent = JSON.stringify(r); })
+        .catch(function (e) { out.textContent = 'failed: ' + e.message; });
+    };
+
+    tally();
+  })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Chat · Usage</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 1em;
+      font: 15px/1.5 -apple-system, Roboto, "Segoe UI", system-ui, sans-serif;
+      background: #0d0f0d; color: #e8efe8; }
+    .head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+    .head a { text-decoration: none; color: #8cf; font-size: 14px; }
+    h1 { margin: 0; font-size: 19px; flex: 1; }
+    button { appearance: none; border: 1px solid #3a1c1c; background: transparent; color: #e0645b;
+      border-radius: 9px; padding: 7px 12px; font-size: 12px; font-weight: 600; cursor: pointer; }
+    .cards { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-bottom: 18px; }
+    .card { background: #141814; border: 1px solid #232823; border-radius: 12px; padding: 12px; }
+    .card .n { font-size: 20px; font-weight: 700; }
+    .card .l { font-size: 11px; color: #7d897d; margin-top: 2px; }
+    h2 { font-size: 14px; color: #9fb09f; margin: 0 0 6px; }
+    .row { display: flex; justify-content: space-between; gap: 10px; font-size: 12.5px;
+      padding: 7px 0; border-top: 1px solid #1c221c; }
+    .row .m { color: #cfe0cf; }
+    .row .t { color: #8cf; white-space: nowrap; }
+    .row .d { color: #7d897d; }
+    .none { color: #7d897d; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <div class="head"><a href="index.html">← Chat</a><h1>Token usage</h1><button id="clear">Clear</button></div>
+  <div id="unavailable" class="none" hidden>Open this on the device from the Soil launcher.</div>
+
+  <div class="cards">
+    <div class="card"><div class="n" id="tToday">0</div><div class="l">today</div></div>
+    <div class="card"><div class="n" id="tWeek">0</div><div class="l">last 7 days</div></div>
+    <div class="card"><div class="n" id="tAll">0</div><div class="l">all time</div></div>
+  </div>
+
+  <h2>Recent turns</h2>
+  <div id="recent"></div>
+  <div class="none" id="recentNone" hidden>No usage recorded yet.</div>
+
+  <script src="common.js"></script>
+  <script>
+    (function () {
+      var C = window.CHAT, S = C && C.S, $ = function (id) { return document.getElementById(id); };
+      if (!S || !S.sql) { $('unavailable').hidden = false; return; }
+      C.ensure();
+
+      function fmt(n) { return (n || 0).toLocaleString(); }
+      function ago(ts) {
+        var s = (Date.now() - ts) / 1000;
+        if (s < 90) return 'just now';
+        if (s < 5400) return Math.round(s / 60) + 'm ago';
+        if (s < 129600) return Math.round(s / 3600) + 'h ago';
+        return Math.round(s / 86400) + 'd ago';
+      }
+
+      function load() {
+        var now = Date.now();
+        var dayStart = new Date(); dayStart.setHours(0, 0, 0, 0);
+        var sum = function (where, args) {
+          var r = S.sql.query(C.DB, 'SELECT COALESCE(SUM(total),0) AS s FROM usage_log' + (where ? ' WHERE ' + where : ''), args || []);
+          return (r.rows && r.rows[0] && r.rows[0].s) || 0;
+        };
+        $('tAll').textContent = fmt(sum());
+        $('tWeek').textContent = fmt(sum('at >= ?', [now - 7 * 86400000]));
+        $('tToday').textContent = fmt(sum('at >= ?', [dayStart.getTime()]));
+
+        var rows = (S.sql.query(C.DB, 'SELECT at, model, prompt, completion, total FROM usage_log ORDER BY id DESC LIMIT 40').rows) || [];
+        var box = $('recent'); box.innerHTML = '';
+        $('recentNone').hidden = rows.length > 0;
+        rows.forEach(function (e) {
+          var d = document.createElement('div');
+          d.className = 'row';
+          d.innerHTML = '<span class="m">' + (e.model || '?') + '</span>' +
+            '<span class="d">' + fmt(e.prompt) + ' + ' + fmt(e.completion) + '</span>' +
+            '<span class="t">' + fmt(e.total) + ' · ' + ago(e.at) + '</span>';
+          box.appendChild(d);
+        });
+      }
+      load();
+
+      $('clear').onclick = function () {
+        if (!confirm('Clear token usage stats?')) return;
+        S.sql.exec(C.DB, 'DELETE FROM usage_log');
+        load();
+      };
+    })();
+  </script>
+</body>
+</html>

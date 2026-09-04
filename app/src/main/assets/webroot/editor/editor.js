@@ -39,6 +39,7 @@
   const IMG_EXT = /\.(png|jpe?g|gif|webp|avif|bmp|ico)$/i;
   let backend = null;
   let currentPath = null;
+  let selPath = null;        // selected tree node — a file OR a folder (for remove / move)
   let activeDir = '';        // target for import / ＋file / ＋dir — set by clicking a folder
   let dirty = false;
   let objURL = null;
@@ -205,6 +206,8 @@
         li.appendChild(sub);
         span.addEventListener('click', async () => {
           setActiveDir(it.path);                         // this folder is now the import / new target
+          selPath = it.path;                             // …and the target for remove / move
+          markSelected(it.path);
           if (!sub.dataset.loaded || !sub.children.length) {
             await buildTree(it.path, sub);
             sub.dataset.loaded = '1';
@@ -231,6 +234,7 @@
   /* ---------- open / save ---------- */
   async function openFile(path) {
     currentPath = path;
+    selPath = path;
     setActiveDir(dirOf(path));   // opening a file makes its folder the active target
     dirty = false;
     setWorking();
@@ -284,6 +288,80 @@
     if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S')) { e.preventDefault(); save(); }
   });
 
+  /* ---------- find / replace ---------- */
+  const findInput = $('find_text');
+  const replaceInput = $('replace_with');
+  const LINE_H = 18;   // must match `main textarea { line-height }` in index.html
+  const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+  function scrollSelIntoView() {
+    const line = codeTA.value.slice(0, codeTA.selectionStart).split('\n').length;
+    const top = (line - 1) * LINE_H;
+    if (top < codeTA.scrollTop || top > codeTA.scrollTop + codeTA.clientHeight - LINE_H * 2)
+      codeTA.scrollTop = Math.max(0, top - LINE_H * 3);
+    syncCodeScroll();
+  }
+  function findNext(backward) {
+    const term = findInput.value;
+    if (!term) return false;
+    const hay = codeTA.value.toLowerCase();
+    const needle = term.toLowerCase();
+    let idx;
+    if (backward) {
+      idx = hay.lastIndexOf(needle, Math.max(0, codeTA.selectionStart - 1));
+      if (idx < 0) idx = hay.lastIndexOf(needle);
+    } else {
+      idx = hay.indexOf(needle, codeTA.selectionEnd);
+      if (idx < 0) idx = hay.indexOf(needle);
+    }
+    if (idx < 0) { toast('no match'); return false; }
+    codeTA.focus();
+    codeTA.setSelectionRange(idx, idx + term.length);
+    scrollSelIntoView();
+    return true;
+  }
+  function replaceOne() {
+    if (main.dataset.view === 'image') return toast('image — nothing to edit');
+    const term = findInput.value;
+    if (!term) return;
+    const sel = codeTA.value.slice(codeTA.selectionStart, codeTA.selectionEnd);
+    if (sel.length && sel.toLowerCase() === term.toLowerCase()) {
+      codeTA.setRangeText(replaceInput.value, codeTA.selectionStart, codeTA.selectionEnd, 'end');
+      codeTA.dispatchEvent(new Event('input'));
+    }
+    findNext(false);
+  }
+  function replaceAll() {
+    if (main.dataset.view === 'image') return toast('image — nothing to edit');
+    const term = findInput.value;
+    if (!term) return;
+    let n = 0;
+    codeTA.value = codeTA.value.replace(new RegExp(escRe(term), 'gi'), () => (n++, replaceInput.value));
+    if (!n) return toast('no match');
+    codeTA.dispatchEvent(new Event('input'));
+    toast(n + ' replaced');
+  }
+
+  const tb = document.querySelector('.toolbar');
+  if (tb) {
+    const byIcon = c => { const i = tb.querySelector('.ic.' + c); return i ? i.closest('button') : null; };
+    [byIcon('find'), byIcon('down')].forEach(b => b && (b.onclick = () => findNext(false)));
+    const up = byIcon('up'); if (up) up.onclick = () => findNext(true);
+    const rs = tb.querySelector('[data-replace="sel"]'); if (rs) rs.onclick = replaceOne;
+    const ra = tb.querySelector('[data-replace="all"]'); if (ra) ra.onclick = replaceAll;
+    findInput.addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); findNext(e.shiftKey); }
+    });
+    replaceInput.addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); replaceOne(); }
+    });
+  }
+  document.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && (e.key === 'f' || e.key === 'F')) {
+      e.preventDefault(); findInput.focus(); findInput.select();
+    }
+  });
+
   /* ---------- tree header buttons + new file/dir ---------- */
   const summary = tree.closest('details').querySelector('summary');
   summary.querySelectorAll('button').forEach(b => {
@@ -294,17 +372,21 @@
     } else if (ic.classList.contains('remove')) {
       b.onclick = async e => {
         e.preventDefault();
-        if (currentPath == null) return toast('no file open');
+        const target = selPath || currentPath;
+        if (target == null) return toast('select a file or folder');
         if (!backend.writable) return toast('read-only');
-        if (!confirm('Delete ' + currentPath + '?')) return;
-        try { await backend.remove(currentPath); } catch (err) { return toast('delete failed: ' + err.message); }
-        currentPath = null;
-        dirty = false;
-        setWorking();
-        codeTA.value = '';
-        highlightCode();
-        updateLineNumbers();
-        renderFileInfo();
+        if (!confirm('Delete ' + target + '?')) return;
+        try { await backend.remove(target); } catch (err) { return toast('delete failed: ' + err.message); }
+        if (target === currentPath || (currentPath && currentPath.indexOf(target + '/') === 0)) {
+          currentPath = null;
+          dirty = false;
+          setWorking();
+          codeTA.value = '';
+          highlightCode();
+          updateLineNumbers();
+          renderFileInfo();
+        }
+        selPath = null;
         refresh();
       };
     }
@@ -330,16 +412,16 @@
     try { await backend.mkdir(p); } catch (e) { return toast(e.message); }
     refresh();
   });
-  addBtn('move', async () => {                 // move OR rename the open file
-    if (currentPath == null) return toast('open a file first');
+  addBtn('move', async () => {                 // move / rename the selected file or folder
+    const src = selPath || currentPath;
+    if (src == null) return toast('select a file or folder');
     if (!backend.writable) return toast('read-only');
-    const dest = prompt('Move / rename to:', currentPath);
-    if (!dest || dest === currentPath) return;
-    try { await backend.rename(currentPath, dest); } catch (e) { return toast('move failed: ' + e.message); }
-    currentPath = dest;
+    const dest = prompt('Move / rename to:', src);
+    if (!dest || dest === src) return;
+    try { await backend.rename(src, dest); } catch (e) { return toast('move failed: ' + e.message); }
+    if (src === currentPath) { currentPath = dest; setWorking(); renderFileInfo(); }
+    selPath = dest;
     setActiveDir(dirOf(dest));
-    setWorking();
-    renderFileInfo();
     await refresh();
     markSelected(dest);
     toast('moved → ' + dest);

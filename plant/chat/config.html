@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Chat · Settings</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 1em;
+      font: 15px/1.5 -apple-system, Roboto, "Segoe UI", system-ui, sans-serif;
+      background: #0d0f0d; color: #e8efe8; }
+    .head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+    .head a { text-decoration: none; color: #8cf; font-size: 14px; }
+    h1 { margin: 0; font-size: 19px; }
+    label { display: block; font-size: 12px; color: #9fb09f; margin: 12px 0 3px; }
+    input, select, textarea { width: 100%; padding: 9px 11px; font-size: 14px;
+      background: #0d0f0d; color: #e8efe8; border: 1px solid #2b322b; border-radius: 9px; font-family: inherit; }
+    textarea { resize: vertical; min-height: 70px; }
+    .row { display: flex; gap: 8px; align-items: center; }
+    .row > * { flex: 1; }
+    button { appearance: none; border: 1px solid #2b322b; background: #2b322b; color: #e8efe8;
+      border-radius: 9px; padding: 9px 14px; font-size: 13px; font-weight: 600; cursor: pointer; flex: 0 0 auto; }
+    button:active { transform: scale(.97); }
+    button.danger { background: transparent; color: #e0645b; border-color: #3a1c1c; }
+    #keyState { font-size: 12px; }
+    #keyState.ok { color: #6bd67f; } #keyState.missing { color: #e0645b; }
+    .chk { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #cfe0cf; margin-top: 14px; }
+    .chk input { width: auto; }
+    .warn { color: #e0645b; font-size: 13px; }
+    hr { border: 0; border-top: 1px solid #232823; margin: 18px 0; }
+  </style>
+</head>
+<body>
+  <div class="head"><a href="index.html">← Chat</a><h1>Settings</h1></div>
+  <div id="unavailable" class="warn" hidden>Open this on the device from the Soil launcher.</div>
+  <div id="form" hidden>
+    <div class="row">
+      <div>
+        <label>Provider</label>
+        <select id="provider">
+          <option value="cerebras">Cerebras</option>
+          <option value="groq">Groq</option>
+        </select>
+      </div>
+      <div style="flex:2">
+        <label>Model <span style="color:#5c665c">(blank = default)</span></label>
+        <input id="model" autocapitalize="off" autocomplete="off" spellcheck="false" />
+      </div>
+    </div>
+
+    <label>API key <span id="keyState" class="missing">not set</span></label>
+    <div class="row">
+      <input id="key" type="password" placeholder="paste key — stored in the Keystore vault" autocomplete="off" />
+      <button id="keySave">Save</button>
+    </div>
+
+    <label>System prompt</label>
+    <textarea id="sys"></textarea>
+
+    <label class="chk"><input type="checkbox" id="fetch" /> enable <code>fetch_url</code> tool</label>
+
+    <hr />
+    <button class="danger" id="clearHist">Delete chat history</button>
+  </div>
+
+  <script src="common.js"></script>
+  <script>
+    (function () {
+      var C = window.CHAT, S = C && C.S, $ = function (id) { return document.getElementById(id); };
+      if (!S || !S.sql || !S.secrets) { $('unavailable').hidden = false; return; }
+      $('form').hidden = false;
+
+      var cfg = C.loadCfg();
+      $('provider').value = cfg.provider;
+      $('model').value = cfg.model;
+      $('sys').value = cfg.systemPrompt;
+      $('fetch').checked = !!cfg.useFetchUrl;
+
+      function keyState() {
+        var ok = S.secrets.has('llm');
+        var el = $('keyState');
+        el.textContent = ok ? 'saved ✓' : 'not set';
+        el.className = ok ? 'ok' : 'missing';
+      }
+      keyState();
+
+      function set(k, v) { cfg[k] = v; C.saveCfg(cfg); }
+      $('provider').onchange = function () { set('provider', this.value); };
+      $('model').onchange = function () { set('model', this.value.trim()); };
+      $('sys').onchange = function () { set('systemPrompt', this.value); };
+      $('fetch').onchange = function () { set('useFetchUrl', this.checked); };
+
+      $('keySave').onclick = function () {
+        var v = $('key').value.trim();
+        if (!v) return;
+        var r = S.secrets.set('llm', v);
+        $('key').value = '';
+        if (r && r.error) { alert('save failed: ' + r.error); return; }
+        keyState();
+      };
+      $('clearHist').onclick = function () {
+        if (!confirm('Delete all chat history? (settings and token stats are kept)')) return;
+        S.sql.exec(C.DB, 'DELETE FROM msg');
+        $('clearHist').textContent = 'history deleted';
+        $('clearHist').disabled = true;
+      };
+    })();
+  </script>
+</body>
+</html>

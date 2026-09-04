@@ -50,7 +50,8 @@ header{ grid-area:header;
     background-color: #222;color:#999;border-radius:.5em;
 }
 header>div{
-    background-color: #333; display:flex;align-items: center; gap:.3em; padding: .15em .4em;
+    background-color: #333; display:flex;justify-content: center;
+    align-items: center; gap:1.3em; padding: .15em .4em;
 }
 .toolbar{grid-area:toolbar;
     display: flex; flex-direction: column; gap:.1em;width:100%;
@@ -61,7 +62,7 @@ header>div{
     display:grid; grid-template-rows:1fr;grid-template-columns: minmax(5vw,100px) auto;  gap:.3em; align-items: center;
 }
 
-header>div:first-child{border-radius: .5em 0 0 .5em;}
+header>div:first-child{border-radius: .5em 0 0 .5em;flex:1;justify-content: start; }
 header>div:last-child{margin-left:auto;border-radius: 0 .5em .5em 0;}
 
 button{ background: none;border-radius:.3em; padding:.1em .2em;border:1px solid #999;color:#EEE; }
@@ -79,7 +80,7 @@ main{
 main>*{width:100%;height:100%;}
 
 details,main{background-color: #333;}
-details,summary{border-radius:.5em .5em 0 0;user-select: none;}
+details,summary{border-radius:.5em .5em 0 0;user-select: none; margin-bottom: .2em;}
 main pre, main textarea{
     margin:0; padding:.5em .5em .5em calc(var(--gutter-w) + 1em); border:0; position:absolute; inset:0;
     font-size: 13px; line-height: 18px; white-space: pre;
@@ -203,14 +204,14 @@ main[data-view="image"] > #imgView{
 <body>
 <header>
     <div>
-        <input type="file" id="fileInput" accept="*/*" multiple style="display:none"/>
-        <button id="openBtn" title="Open folder / import files"> <i class="ic open"></i> </button>
-        <button id="webdavBtn" onclick="showOverlay('webdav_open')">WebDav</button> │
         <span id="working"></span>
-        <button id="saveBtn" title="Save (Ctrl/Cmd+S)"> <i class="ic save"></i> </button>
+        <button id="saveBtn" title="Save (Ctrl/Cmd+S)"> <i class="ic save"></i> </button> │
     </div>
     <div></div>
     <div>
+        <input type="file" id="fileInput" accept="*/*" multiple style="display:none"/>
+        <button id="openBtn" title="Open folder / import files"> <i class="ic open"></i> </button>
+        <button id="webdavBtn" onclick="showOverlay('webdav_open')">WebDav</button>
         │ <button onclick="toggle_side()"><i class="ic sidebar"></i></button>
         <button onclick="fullscreen()"> <i class="ic fullscreen"></i></button>
         <button> <i class="ic refresh"></i></button>
@@ -225,8 +226,8 @@ main[data-view="image"] > #imgView{
         </div>
     </div><div>
         replace: <div><input type="text" id="replace_with" value=""/>
-        <button data-replace="sel"><i class="ic left"></i></button>
-        <button data-replace="all"><i class="ic right"></i></button>
+        <button data-replace="sel">✍︎1</button>
+        <button data-replace="all">✍︎*</button>
         </div>
     </div>
 </div>

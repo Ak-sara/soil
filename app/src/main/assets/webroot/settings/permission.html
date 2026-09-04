@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Permissions</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 1em;
+      font: 15px/1.5 -apple-system, Roboto, "Segoe UI", system-ui, sans-serif;
+      background: #0d0f0d; color: #e8efe8;
+    }
+    h1 { margin: 0 0 4px; font-size: 22px; }
+    .lead { margin: 0 0 18px; color: #7d897d; font-size: 13px; }
+    .tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0 14px; }
+    .tabs a {
+      padding: 7px 13px; font-size: 13px; font-weight: 600; text-decoration: none;
+      border-radius: 9px; background: #191f19; color: #9fb09f; border: 1px solid #232823;
+    }
+    .tabs a.active { background: #2b322b; color: #e8efe8; border-color: #2b322b; }
+    section {
+      background: #141814; border: 1px solid #232823;
+      border-radius: 14px; padding: 16px; margin-bottom: 14px;
+    }
+    h2 { margin: 0 0 10px; font-size: 15px; }
+    .sub { color: #7d897d; font-size: 12.5px; }
+    ul { margin: 10px 0 0; padding-left: 20px; color: #9fb09f; font-size: 13px; }
+    li { margin: 4px 0; }
+    .soon { color: #d9b24c; font-size: 12.5px; margin-top: 12px; }
+    .grant { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid #232823; }
+    .grant:first-of-type { border-top: 0; }
+    .grant .who { flex: 1; min-width: 0; }
+    .grant .who b { color: #e8efe8; }
+    .grant .who span { color: #7d897d; font-size: 12px; }
+    .pill { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
+    .pill.granted { background: #16391c; color: #6bd67f; }
+    .pill.denied { background: #3a1c1c; color: #e0645b; }
+    button {
+      appearance: none; border: 1px solid #2b322b; background: transparent; color: #9fb09f;
+      border-radius: 8px; padding: 6px 11px; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    button:active { transform: scale(.97); }
+    .none { color: #7d897d; font-size: 13px; margin-top: 10px; }
+  </style>
+</head>
+<body>
+  <nav class="tabs">
+    <a href="index.html">Server</a>
+    <a href="github.html">GitHub Sync</a>
+    <a href="permission.html" class="active">Permissions</a>
+    <a href="check.html">Test</a>
+  </nav>
+  <p class="lead">Per-Plant capability grants and an activity log.</p>
+
+  <section>
+    <h2>Capability grants <button id="refresh" style="font-size:11px;padding:3px 9px;float:right">Refresh</button></h2>
+    <div class="sub">
+      A Plant declares what it needs in its <code>soil.json</code>
+      (<code>"capabilities": { "fs": "dir/" | true }</code>); you allow or deny once, and
+      revoke here. Plants with <code>"system": true</code> are trusted automatically.
+    </div>
+    <div id="grants"></div>
+    <div class="none" id="grantsNone" hidden>No decisions yet — a Plant prompts the first time it needs a capability.</div>
+    <div class="none" id="diag" hidden></div>
+    <ul>
+      <li><b>fs</b> — write files, scoped to a folder <span class="sub">(live · gated)</span></li>
+      <li><b>net</b> — <code>Soil.net.fetch</code>, scoped to a host allowlist <span class="sub">(live · gated)</span></li>
+      <li><b>sql</b> — a private SQLite db, auto-isolated per Plant <span class="sub">(live · no grant)</span></li>
+      <li><b>secrets</b> — <code>Soil.secrets</code>, Keystore vault, no getter <span class="sub">(live · no grant, per-Plant)</span></li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Activity log <button id="logClear" style="font-size:11px;padding:3px 9px;float:right">Clear</button></h2>
+    <div class="sub">Recent privileged calls — newest first (last 300 kept).</div>
+    <div id="log" style="margin-top:10px"></div>
+    <div class="none" id="logNone" hidden>Nothing logged yet.</div>
+  </section>
+
+  <script>
+    var box = document.getElementById('grants');
+    var none = document.getElementById('grantsNone');
+    var diag = document.getElementById('diag');
+    var logEl = document.getElementById('log');
+    var logNone = document.getElementById('logNone');
+
+    function ago(ts) {
+      var s = (Date.now() - ts) / 1000;
+      if (s < 60) return Math.max(0, Math.round(s)) + 's ago';
+      if (s < 3600) return Math.round(s / 60) + 'm ago';
+      if (s < 86400) return Math.round(s / 3600) + 'h ago';
+      return Math.round(s / 86400) + 'd ago';
+    }
+    function renderLog() {
+      var rows = (window.Soil && Soil.perm && Soil.perm.log) ? Soil.perm.log(120) : [];
+      logEl.innerHTML = '';
+      logNone.hidden = rows.length > 0;
+      rows.forEach(function (e) {
+        var d = document.createElement('div');
+        d.className = 'grant';
+        var blocked = /blocked/.test(e.detail || '');
+        d.innerHTML =
+          '<div class="who"><b>' + e.plant + '</b> · ' + e.cap +
+          '<br><span>' + (e.detail || '') + '</span></div>' +
+          '<span class="pill ' + (blocked ? 'denied' : 'granted') + '">' + ago(e.ts) + '</span>';
+        logEl.appendChild(d);
+      });
+    }
+    document.getElementById('logClear').onclick = function () {
+      if (window.Soil && Soil.perm.logClear) Soil.perm.logClear();
+      renderLog();
+    };
+
+    function render() {
+      var list = (window.Soil && Soil.perm) ? Soil.perm.list() : [];
+      
+      box.innerHTML = '';
+      none.hidden = list.length > 0;
+      diag.hidden = list.length > 0;
+      if (!list.length) {
+        if (!window.Soil) {
+          diag.textContent = 'window.Soil not present — open from the launcher on the device';
+        } else {
+          var d = (Soil.perm.debug && Soil.perm.debug()) || {};
+          diag.textContent = 'no grants shown.  debug: ' + JSON.stringify(d) +
+            '  ·  perm.list() → ' + JSON.stringify(list);
+        }
+      }
+      list.forEach(function (g) {
+        var row = document.createElement('div');
+        row.className = 'grant';
+        var st = g.state === 'granted' ? 'granted' : 'denied';
+        row.innerHTML =
+          '<div class="who"><b>' + g.plant + '</b> · ' + g.cap +
+          (g.scope ? ' <span>(' + g.scope + ')</span>' : '') + '</div>' +
+          '<span class="pill ' + st + '">' + st + '</span>' +
+          '<button>Revoke</button>';
+        row.querySelector('button').onclick = function () {
+          Soil.perm.revoke(g.plant, g.cap);
+          render();
+        };
+        box.appendChild(row);
+      });
+    }
+    document.getElementById('refresh').onclick = function () { render(); renderLog(); };
+    render();
+    renderLog();
+  </script>
+</body>
+</html>

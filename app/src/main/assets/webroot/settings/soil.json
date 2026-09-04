@@ -1,6 +1,7 @@
 {
   "name": "Settings",
   "version": "1.0.0",
-  "description": "Toggle and configure the HTTP, WebDAV and SSH servers.",
+  "description": "Server, GitHub sync, and per-Plant permissions.",
+  "system": true,
   "category": "system"
 }

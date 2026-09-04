@@ -1,6 +1,7 @@
 package com.aksara.soil.capability
 
 import android.util.Base64
+import org.json.JSONObject
 import java.io.File
 
 /**
@@ -85,13 +86,38 @@ class WebrootFs(root: File) {
     fun remove(path: String) {
         val f = require(path)
         if (f.canonicalPath == root.canonicalPath) throw FsError("refusing to delete webroot")
+        if (isProtected(f)) throw FsError("system Plant — protected from deletion")
         if (!f.deleteRecursively()) throw FsError("delete failed")
     }
 
     fun rename(from: String, to: String) {
         val a = require(from)
         val b = require(to)
+        if (isProtected(a)) throw FsError("system Plant — protected from rename")
         b.parentFile?.mkdirs()
         if (!a.renameTo(b)) throw FsError("rename failed")
+    }
+
+    /**
+     * Whether [file] is a protected top-level webroot entry that cannot be
+     * removed or renamed through any Soil path (editor, JS bridge, WebDAV):
+     * the launcher (`index.html`), the Mission Control overlay (`.mission`), or a
+     * Plant directory whose `soil.json` declares `{"system": true}`.
+     *
+     * Only the entry *itself* is protected — files *inside* a system Plant stay
+     * fully editable, addable, and deletable. The webroot root is refused by
+     * [remove] separately.
+     */
+    fun isProtected(path: String): Boolean = resolve(path)?.let { isProtected(it) } ?: false
+
+    fun isProtected(file: File): Boolean {
+        val canon = file.canonicalFile
+        if (canon.path == root.path) return true
+        if (canon.parentFile?.canonicalFile?.path != root.path) return false // direct children only
+        if (canon.name == "index.html" || canon.name == ".mission") return true
+        val manifest = File(canon, "soil.json")
+        return manifest.isFile && runCatching {
+            JSONObject(manifest.readText()).optBoolean("system", false)
+        }.getOrDefault(false)
     }
 }

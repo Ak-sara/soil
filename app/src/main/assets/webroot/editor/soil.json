@@ -1,1 +1,6 @@
-{"name":"editor","description":"placeholder plant for layout testing"}
+{
+  "name": "Editor",
+  "description": "On-device code editor for the webroot.",
+  "category": "system",
+  "capabilities": { "fs": true }
+}

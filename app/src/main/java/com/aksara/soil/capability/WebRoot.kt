@@ -6,7 +6,7 @@ import java.io.File
 
 /**
  * The webroot lives in internal storage so Plants can be added / removed at
- * runtime (later: GitHub install, SFTP, the on-device editor). Bundled Plants
+ * runtime (the GitHub-sync Plant, the on-device editor, WebDAV). Bundled Plants
  * ship in assets/webroot and are copied out on first run, or whenever
  * seed.version changes.
  */

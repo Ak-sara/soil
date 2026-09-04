@@ -3,67 +3,63 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>Intro on Plant</title>
-  <style>
-    :root { color-scheme: dark; }
-    body {
-      margin: 0;
-      padding:1em;
-      font: 16px/1.5 -apple-system, Roboto, system-ui, sans-serif;
-      background: #101410;
-      color: #e8efe8;
-      display: grid;
-      grid-template-rows: 1fr auto;
-      height: calc(100vh - 2em);
-    }
-    main{
-        overflow: scroll;
-    }
-    h1 { margin: 0; font-size: 26px; }
-    button {
-      appearance: none;
-      border: 0;
-      border-radius: 10px;
-      padding: 12px 22px;
-      font-size: 15px;
-      font-weight: 600;
-      background: #4caf50;
-      color: #06210b;
-    }
-    button:active { transform: scale(.97); }
-    pre{text-align: initial;background: #222;}
-    .head{display:flex; flex-direction: row;justify-content: space-between;}
-  </style>
+  <title>Welcome to Soil</title>
+  <link href="how.css" rel="stylesheet" />
 </head>
 <body>
-    <div class="head">
-        <div>
-        <h1>Some Intro</h1>
-        </div>
-        <button onclick="window.close()">Close · window.close()</button>
-    </div>
-    <main>
-  <p>Normally we like to open dir in laptop file editor, code, and save it, but many of these editor still not having extension to open webdav, so we had still need to download content of soil internal storage, and use .sh script to upload it back to soil internal storage. use: </p>
-  <pre><code>
-       ./dev-sync.sh [phone ip address]:8080
-  </code></pre>
-  <p>Currently sync dir content is not created, so do this to make it:</p>
-  <pre><code>
-      for d in 1945 adventurer audio calculator calendar dbadmin qrcode; do
-        curl -s -o /dev/null -w "MKCOL %{http_code} $d\n" -X MKCOL "http://192.168.1.5:8080/$d"
-      done
-  </code></pre>
+  <div class="head">
+    <h1>Welcome to Soil</h1>
+    <button class="sm" onclick="window.close()">Close</button>
+  </div>
 
-  <p>Available API:</p>
-  <pre><code>
-      GET /_api/plants                    -> [{id,name,description,category,version,entry,cover,hasReadme}]
-      GET /_api/fs/list?path=hello        -> [{name,dir,size,mtime}]
-      GET /_api/fs/stat?path=hello        -> {exists,dir,size,mtime}
-      GET /_api/fs/exists?path=hello      -> {exists:bool}
-      GET /_api/fs/read?path=hello/x.txt  -> the file bytes (Content-Type from the extension)
-  </code></pre>
-    </main>  
-  <script>
-  </script>
+  <main>
+    <p>Soil is a tiny web server running on your phone. Every folder in its web
+    root is a <b>Plant</b> — a small web app that Soil serves and shows on the
+    home screen. That's the whole idea: make a folder of HTML, open it like a
+    site, no laptop, no setup.</p>
+
+    <h2>What ships with the app</h2>
+    <ul style="padding-left:20px; color:#cfe0cf;">
+      <li><b>Welcome</b> — this page.</li>
+      <li><b>Clock</b> — a demo; its script keeps ticking while it's minimized.</li>
+      <li><b>Bakers</b> — a small game, just to show a Plant can be anything.</li>
+      <li><b>Editor</b> — edit any Plant's files right on the device.</li>
+      <li><b>Settings</b> — the local server switch, GitHub Sync, and permissions.</li>
+    </ul>
+    <p>Every one of these is <b>yours to change or delete</b> — except
+    <b>Settings</b>, which stays. Delete a Plant over WebDAV, or file-by-file in
+    the Editor. Nothing here is precious.</p>
+    <p>Want this page back after deleting it? <b>Settings → GitHub Sync</b>: pull
+    <code>Ak-sara/soil</code> and point it at <code>plant/howTo</code>.</p>
+
+    <h2>Make your first Plant</h2>
+    <ol style="padding-left:20px; color:#cfe0cf;">
+      <li>Open <b>Editor</b>, make a folder — say <code>hello</code>.</li>
+      <li>Add <code>index.html</code>:
+        <pre><code>&lt;h1&gt;Hi from my Plant&lt;/h1&gt;
+&lt;p id="t"&gt;&lt;/p&gt;
+&lt;script&gt;t.textContent = new Date().toString()&lt;/script&gt;</code></pre>
+      </li>
+      <li>Add <code>soil.json</code> so it appears on the home screen:
+        <pre><code>{ "name": "Hello", "description": "my first plant" }</code></pre>
+      </li>
+      <li>Back to the launcher — tap <b>Hello</b>.</li>
+    </ol>
+
+    <h2>Edit from your computer</h2>
+    <p>In <b>Settings → Server</b>, turn the web server on. It shows a URL like
+    <code>http://192.168.x.x:8080/</code>. Mount that over WebDAV — Finder's
+    "Connect to Server", a WebDAV client, a VS Code extension — and edit the
+    files from your laptop on the same network. The open Plant reloads as you
+    save.</p>
+
+    <h2>Going further</h2>
+    <p>A Plant is plain static HTML / JS / CSS — anything that builds to static
+    files works. On the device a Plant can also ask for extra powers: a private
+    file store, a local SQLite database, or a network request carrying a saved
+    key. Each one is a single Allow/Deny prompt the first time, and you can see
+    and revoke every grant in <b>Settings → Permissions</b>.</p>
+    <p><a href="function.html">The full <code>window.Soil</code> reference →</a></p>
+  </main>
 </body>
 </html>

@@ -21,7 +21,7 @@
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     html, body { height: 100%; margin: 0; }
     body {
-      background: var(--bg);
+      background: url("../bg.svg") no-repeat center / cover;
       color: var(--text);
       font: 14px/1.4 -apple-system, Roboto, system-ui, sans-serif;
       display: flex;
@@ -30,7 +30,7 @@
     }
     #hint {
       text-align: center;
-      color: var(--muted);
+      color: var(--accent);
       font-size: 12px;
       padding: calc(env(safe-area-inset-top) + 20px) 12px 8px;
     }

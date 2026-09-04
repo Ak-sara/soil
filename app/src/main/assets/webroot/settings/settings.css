@@ -1,0 +1,80 @@
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+body {
+    margin: 0; padding: 1em;
+    font: 15px/1.5 -apple-system, Roboto, "Segoe UI", system-ui, sans-serif;
+    background: #0d0f0d; color: #e8efe8;
+}
+h1 { margin: 0 0 4px; font-size: 22px; }
+.lead { margin: 0 0 18px; color: #7d897d; font-size: 13px; }
+.tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0 14px; }
+.tabs a {
+    padding: 7px 13px; font-size: 13px; font-weight: 600; text-decoration: none;
+    border-radius: 9px; background: #191f19; color: #9fb09f; border: 1px solid #232823;
+}
+.tabs a.active { background: #2b322b; color: #e8efe8; border-color: #2b322b; }
+section {
+    background: #141814; border: 1px solid #232823;
+    border-radius: 14px; padding: 16px; margin-bottom: 14px;
+}
+h2 { margin: 0 0 10px; font-size: 15px; }
+label { display: block; font-size: 12px; color: #9fb09f; margin: 10px 0 4px; }
+input {
+    width: 100%; padding: 9px 11px; font-size: 14px;
+    background: #0d0f0d; color: #e8efe8;
+    border: 1px solid #2b322b; border-radius: 9px;
+}
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+button {
+    appearance: none; border: 0; border-radius: 9px;
+    padding: 9px 15px; font-size: 13px; font-weight: 600;
+    background: #2b322b; color: #e8efe8; cursor: pointer;
+}
+button:active { transform: scale(.98); }
+button.primary { background: #2f6b34; }
+button.ghost { background: transparent; border: 1px solid #2b322b; color: #9fb09f; }
+button[disabled] { opacity: .4; cursor: default; }
+#add button { margin-top: 14px; }
+.target { background: #191f19; border: 1px solid #263026; border-radius: 12px; padding: 13px 14px; margin-top: 12px; }
+.target .id { font-size: 14px; font-weight: 600; word-break: break-all; }
+.target .map { font-size: 12.5px; color: #7d897d; margin-top: 2px; word-break: break-all; }
+.target .meta { font-size: 12px; color: #9fb09f; margin-top: 8px; word-break: break-all; }
+.target .acts { display: flex; gap: 8px; margin-top: 11px; flex-wrap: wrap; }
+.msg { font-size: 12.5px; margin-top: 9px; white-space: pre-wrap; word-break: break-all; }
+.msg.ok { color: #4caf50; }
+.msg.bad { color: #e0645b; }
+.msg.work { color: #d9b24c; }
+.empty { color: #7d897d; font-size: 13px; margin-top: 12px; }
+code { background: #0d0f0d; padding: 1px 5px; border-radius: 5px; }
+.warn { color: #e0645b; font-size: 13px; }
+
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+body {
+    margin: 0; padding: 1em;
+    font: 15px/1.5 -apple-system, Roboto, system-ui, sans-serif;
+    background: #0d0f0d; color: #e8efe8;
+}
+.head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+h1 { margin: 0; font-size: 21px; }
+.lead { margin: 6px 0 14px; color: #7d897d; font-size: 12.5px; }
+button {
+    appearance: none; border: 1px solid #2b322b; background: #2b322b; color: #e8efe8;
+    border-radius: 9px; padding: 9px 15px; font-size: 13px; font-weight: 600; cursor: pointer;
+}
+button.sm { padding: 5px 9px; font-size: 12px; background: transparent; color: #9fb09f; }
+button:active { transform: scale(.97); }
+.row { display: grid; grid-template-columns: 1fr auto auto; gap: 8px 10px;
+    align-items: center; padding: 9px 0; border-top: 1px solid #1c221c; }
+.row .name { font-weight: 600; font-size: 13.5px; }
+.row .detail { grid-column: 1 / -1; font: 11.5px/1.5 ui-monospace, monospace;
+    color: #8aa; white-space: pre-wrap; word-break: break-all; }
+.pill { font-size: 11px; font-weight: 700; padding: 2px 9px; border-radius: 999px; min-width: 52px; text-align: center; }
+.pill.pending { background: #2a2a2a; color: #9aa; }
+.pill.pass { background: #16391c; color: #6bd67f; }
+.pill.fail { background: #3a1c1c; color: #e0645b; }
+.summary { margin: 12px 0; font-size: 13px; font-weight: 600; }
+input { padding: 7px 9px; font-size: 13px; background: #0d0f0d; color: #e8efe8;
+    border: 1px solid #2b322b; border-radius: 8px; }
+.tg { margin-top: 18px; padding-top: 12px; border-top: 1px solid #232823; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.tg input { flex: 1; min-width: 120px; }
